@@ -76,7 +76,7 @@ Without SMTP, use the accept path returned when the invite is created (or from t
 
 - Set once in `.env` (32 bytes, hex or base64 — see `.env.example`).
 - Back it up offline with the same care as database backups.
-- Rotating without a re-encrypt migration leaves Aadhaar/PAN/bank fields unreadible.
+- Rotating without a re-encrypt migration leaves Aadhaar/PAN/bank fields unreadable.
 - Also keep `SESSION_SECRET` (≥32 chars), database credentials, and optionally `COOKIE_SECURE` / `UPLOADS_DIR` stable for the install.
 
 Do not commit `.env`. Compose reads secrets from the env file at start.

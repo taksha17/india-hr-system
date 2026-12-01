@@ -6,7 +6,7 @@ First production install for Acmy System (1–9 employees). Complete every step 
 
 ## Prerequisites
 
-- [ ] Docker Compose install is running (`README.md` → Install)
+- [ ] Docker Compose install is running (`README.md` → Quickstart)
 - [ ] Company setup wizard completed (owner account created)
 - [ ] Employees, salary structures, leave policies, and attendance workflow ready for one full month
 
