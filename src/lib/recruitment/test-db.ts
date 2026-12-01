@@ -30,6 +30,10 @@ export function makeFakeClient(dbState: DbState) {
       dbState.calls.push({ method: "update", args: a });
       return makeChain();
     },
+    delete: (...a: unknown[]) => {
+      dbState.calls.push({ method: "delete", args: a });
+      return makeChain();
+    },
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(client),
   };
   return client;

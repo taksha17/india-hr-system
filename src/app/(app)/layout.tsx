@@ -23,6 +23,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <Link href="/recruitment">Recruitment</Link>
           <Link href="/leave">Leave</Link>
           <Link href="/attendance">Attendance</Link>
+          <Link href="/payroll">Payroll</Link>
         </nav>
         <span className="who">
           {user.name} ({user.role})

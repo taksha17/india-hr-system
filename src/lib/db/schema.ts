@@ -487,8 +487,74 @@ export const attendanceMonths = pgTable("attendance_months", {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 });
 
+export const payrollRunStatusEnum = pgEnum("payroll_run_status", ["draft", "locked"]);
+
+/**
+ * Monthly (or adjustment) payroll run. Locked rows are immutable; corrections
+ * use a new draft linked via `source_run_id`. At most one open draft per month.
+ */
+export const payrollRuns = pgTable(
+  "payroll_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Calendar month as YYYY-MM. */
+    yearMonth: text("year_month").notNull(),
+    status: payrollRunStatusEnum("status").notNull().default("draft"),
+    /** Locked source run this adjustment was cloned from; null for primary drafts. */
+    sourceRunId: uuid("source_run_id").references((): AnyPgColumn => payrollRuns.id, {
+      onDelete: "set null",
+    }),
+    lockedAt: timestamp("locked_at", { withTimezone: true, mode: "date" }),
+    lockedBy: uuid("locked_by").references(() => users.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("payroll_runs_year_month_idx").on(t.yearMonth),
+    uniqueIndex("payroll_runs_one_open_draft_uq")
+      .on(t.yearMonth)
+      .where(sql`${t.status} = 'draft'`),
+  ],
+);
+
+/**
+ * Per-employee payslip snapshot for a run. `lines_json` + `rule_snapshots` hold
+ * the full engine output so locked runs stay reproducible after rule changes.
+ */
+export const payrollLines = pgTable(
+  "payroll_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => payrollRuns.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    payableDays: numeric("payable_days", { precision: 6, scale: 2 }).notNull(),
+    netPay: numeric("net_pay", { precision: 14, scale: 2 }).notNull(),
+    /** Engine PayslipLine[] snapshot. */
+    linesJson: jsonb("lines_json").notNull().$type<unknown[]>().default([]),
+    ruleSnapshots: jsonb("rule_snapshots").notNull().$type<Record<string, unknown>>().default({}),
+    blockers: jsonb("blockers").notNull().$type<string[]>().default([]),
+    /** Set on lock when employee is incomplete (e.g. missing PAN). */
+    excluded: boolean("excluded").notNull().default(false),
+    exclusionReason: text("exclusion_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("payroll_lines_run_employee_uq").on(t.runId, t.employeeId),
+    index("payroll_lines_run_idx").on(t.runId),
+    index("payroll_lines_employee_idx").on(t.employeeId),
+  ],
+);
+
 export type LeavePolicy = typeof leavePolicies.$inferSelect;
 export type LeaveBalance = typeof leaveBalances.$inferSelect;
 export type LeaveRequest = typeof leaveRequests.$inferSelect;
 export type AttendanceDay = typeof attendanceDays.$inferSelect;
 export type AttendanceMonth = typeof attendanceMonths.$inferSelect;
+export type PayrollRun = typeof payrollRuns.$inferSelect;
+export type PayrollLine = typeof payrollLines.$inferSelect;
