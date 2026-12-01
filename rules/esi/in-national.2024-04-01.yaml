@@ -1,0 +1,20 @@
+jurisdiction: in-national
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.esic.gov.in/"
+verifiedOn: null
+wageThreshold: 21000
+employeeRate: 0.0075
+employerRate: 0.0325
+tests:
+  - name: esi_eligible
+    input:
+      grossWages: 20000
+    expect:
+      employeeEsi: 150
+      employerEsi: 650
+  - name: esi_ineligible
+    input:
+      grossWages: 25000
+    expect:
+      employeeEsi: 0
+      employerEsi: 0

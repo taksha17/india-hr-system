@@ -1,0 +1,39 @@
+jurisdiction: in-national
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://incometaxindia.gov.in/"
+verifiedOn: null
+cessRate: 0.04
+regimes:
+  new:
+    rebateLimit: 700000
+    slabs:
+      - upto: 300000
+        rate: 0
+      - upto: 700000
+        rate: 0.05
+      - upto: 1000000
+        rate: 0.10
+      - upto: 1200000
+        rate: 0.15
+      - upto: 1500000
+        rate: 0.20
+      - upto: null
+        rate: 0.30
+  old:
+    rebateLimit: 500000
+    slabs:
+      - upto: 250000
+        rate: 0
+      - upto: 500000
+        rate: 0.05
+      - upto: 1000000
+        rate: 0.20
+      - upto: null
+        rate: 0.30
+tests:
+  - name: new_regime_12l_smoke
+    input:
+      annualTaxable: 1200000
+      regime: new
+    expect:
+      annualTax: 83200

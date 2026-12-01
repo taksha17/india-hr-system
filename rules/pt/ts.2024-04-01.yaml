@@ -1,0 +1,12 @@
+jurisdiction: TS
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.tgct.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 15000
+    amount: 0
+  - upto: 20000
+    amount: 150
+  - upto: null
+    amount: 200
+tests: []

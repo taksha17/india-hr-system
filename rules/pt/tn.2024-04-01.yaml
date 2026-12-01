@@ -1,0 +1,10 @@
+jurisdiction: TN
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.tn.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 21000
+    amount: 0
+  - upto: null
+    amount: 208
+tests: []

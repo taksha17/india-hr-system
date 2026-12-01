@@ -7,3 +7,5 @@ uploads/
 .worktrees/
 .superpowers/
 *.log
+next-env.d.ts
+*.tsbuildinfo

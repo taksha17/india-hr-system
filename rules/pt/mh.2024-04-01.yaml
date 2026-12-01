@@ -1,0 +1,27 @@
+jurisdiction: MH
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://mahagst.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 7500
+    amount: 0
+  - upto: 10000
+    amount: 175
+  - upto: null
+    amount: 200
+tests:
+  - name: mh_exempt
+    input:
+      ptWages: 7000
+    expect:
+      pt: 0
+  - name: mh_mid_slab
+    input:
+      ptWages: 9000
+    expect:
+      pt: 175
+  - name: mh_top_slab
+    input:
+      ptWages: 15000
+    expect:
+      pt: 200
