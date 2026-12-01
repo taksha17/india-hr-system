@@ -267,6 +267,8 @@ export async function createDraft(yearMonth: string, actor: Actor): Promise<Payr
 /**
  * Recalculate all employee lines for a draft run. Requires frozen attendance.
  * Incomplete employees get blockers (e.g. missing PAN) but remain on the draft.
+ * Line delete + re-insert + run touch share one transaction so a crash cannot
+ * leave an empty/partial draft.
  */
 export async function calculate(runId: string, actor: Actor): Promise<PayrollRunDto> {
   await assertDraftAction(actor);
@@ -302,9 +304,19 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
     compsByStructure.set(c.structureId, list);
   }
 
-  await db.delete(schema.payrollLines).where(eq(schema.payrollLines.runId, runId));
-
   const workingDays = daysInMonth(run.yearMonth);
+  type PendingLine = {
+    runId: string;
+    employeeId: string;
+    payableDays: string;
+    netPay: string;
+    linesJson: PayslipLine[];
+    ruleSnapshots: Record<string, unknown>;
+    blockers: string[];
+    excluded: boolean;
+    exclusionReason: null;
+  };
+  const pending: PendingLine[] = [];
 
   for (const emp of employees) {
     const blockers: string[] = [];
@@ -362,7 +374,7 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
       }
     }
 
-    await db.insert(schema.payrollLines).values({
+    pending.push({
       runId,
       employeeId: emp.id,
       payableDays: money(payable.days),
@@ -375,17 +387,25 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
     });
   }
 
-  await db
-    .update(schema.payrollRuns)
-    .set({ updatedAt: new Date() })
-    .where(eq(schema.payrollRuns.id, runId));
-
-  await writeAudit({
-    actorId: actor.id,
-    action: "payroll:calculate",
-    entityType: "payroll_run",
-    entityId: runId,
-    after: { employeeCount: employees.length },
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.payrollLines).where(eq(schema.payrollLines.runId, runId));
+    for (const row of pending) {
+      await tx.insert(schema.payrollLines).values(row);
+    }
+    await tx
+      .update(schema.payrollRuns)
+      .set({ updatedAt: new Date() })
+      .where(eq(schema.payrollRuns.id, runId));
+    await writeAudit(
+      {
+        actorId: actor.id,
+        action: "payroll:calculate",
+        entityType: "payroll_run",
+        entityId: runId,
+        after: { employeeCount: employees.length },
+      },
+      tx,
+    );
   });
 
   return getRunWithLines(runId, db);
@@ -400,7 +420,7 @@ export async function lock(runId: string, actor: Actor): Promise<PayrollRunDto> 
   await assertLockAction(actor);
   const db = getDb();
 
-  return db.transaction(async (tx) => {
+  const locked = await db.transaction(async (tx) => {
     const run = await loadRun(runId, tx);
     if (run.status === "locked") throw new PayrollLockedError("Payroll run is already locked");
 
@@ -469,9 +489,12 @@ export async function lock(runId: string, actor: Actor): Promise<PayrollRunDto> 
       tx,
     );
 
-    await generateExports(runId);
     return getRunWithLines(runId, tx);
   });
+
+  // After commit — Task 11 I/O must not hold or abort the lock transaction.
+  await generateExports(runId);
+  return locked;
 }
 
 /** New draft linked to a locked source; never mutates the locked rows. */

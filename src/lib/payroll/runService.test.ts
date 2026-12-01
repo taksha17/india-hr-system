@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const generateExportsMock = vi.hoisted(() => vi.fn(async () => {}));
+const generateExportsMock = vi.hoisted(() =>
+  vi.fn(async (_runId: string) => {}),
+);
 const payableDaysMock = vi.hoisted(() =>
   vi.fn(async () => ({ days: 15, gaps: [] as string[] })),
 );
@@ -55,6 +57,7 @@ vi.mock("@/lib/vault", async (importOriginal) => ({
 }));
 
 import {
+  calculate,
   createAdjustment,
   createDraft,
   lock,
@@ -97,7 +100,10 @@ function lockedRun(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   dbState.results = [];
   dbState.calls = [];
-  generateExportsMock.mockClear();
+  generateExportsMock.mockReset();
+  generateExportsMock.mockImplementation(async (runId: string) => {
+    dbState.calls.push({ method: "generateExports", args: [runId] });
+  });
   payableDaysMock.mockClear();
   computePayslipMock.mockClear();
   loadRulesMock.mockClear();
@@ -146,6 +152,12 @@ describe("lock — Review Focus", () => {
     expect(excluded?.excluded).toBe(true);
     expect(excluded?.exclusionReason).toMatch(/missing PAN/i);
     expect(generateExportsMock).toHaveBeenCalledWith(RUN);
+    const txEnd = dbState.calls.findIndex(
+      (c) => c.method === "transaction" && c.args[0] === "end",
+    );
+    const exportIdx = dbState.calls.findIndex((c) => c.method === "generateExports");
+    expect(txEnd).toBeGreaterThanOrEqual(0);
+    expect(exportIdx).toBeGreaterThan(txEnd);
   });
 
   it("blocks lock when any line has unverified rule blockers", async () => {
@@ -187,9 +199,35 @@ describe("lock — Review Focus", () => {
 
 describe("locked run immutability", () => {
   it("throws when calculating (mutating) a locked run", async () => {
-    const { calculate } = await import("./runService");
     dbState.results = [[lockedRun()]];
     await expect(calculate(RUN, HR)).rejects.toBeInstanceOf(PayrollLockedError);
+  });
+});
+
+describe("calculate — transactional line replace", () => {
+  it("replaces lines inside a DB transaction", async () => {
+    dbState.results = [
+      [draftRun()], // loadRun
+      [], // employees
+      [], // structures
+      [], // components
+      [], // delete inside tx
+      [], // update run inside tx
+      [draftRun()], // getRunWithLines loadRun
+      [], // lines
+    ];
+    const out = await calculate(RUN, HR);
+    expect(out.id).toBe(RUN);
+    expect(dbState.calls.some((c) => c.method === "transaction" && c.args[0] === "start")).toBe(
+      true,
+    );
+    const start = dbState.calls.findIndex(
+      (c) => c.method === "transaction" && c.args[0] === "start",
+    );
+    const end = dbState.calls.findIndex((c) => c.method === "transaction" && c.args[0] === "end");
+    const del = dbState.calls.findIndex((c) => c.method === "delete");
+    expect(del).toBeGreaterThan(start);
+    expect(del).toBeLessThan(end);
   });
 });
 
