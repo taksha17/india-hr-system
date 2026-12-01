@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse, readJson } from "@/lib/employees/http";
-import { createEmployee, listEmployees } from "@/lib/employees/service";
+import { errorResponse, readJson } from "@/lib/people/http";
+import { createEmployee, listEmployees } from "@/lib/people/service";
 import { requireAction } from "@/lib/auth/guard";
 
 export const dynamic = "force-dynamic";

@@ -33,8 +33,8 @@ vi.mock("@/lib/auth/session", async () => {
     },
   };
 });
-vi.mock("@/lib/employees/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/employees/service")>()),
+vi.mock("@/lib/people/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/people/service")>()),
   ...svc,
 }));
 vi.mock("@/lib/vault", async (importOriginal) => ({

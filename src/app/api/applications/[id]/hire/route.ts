@@ -1,7 +1,7 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse, type IdContext } from "@/lib/recruitment/http";
-import { hire, type HireOverrides } from "@/lib/recruitment/hire";
+import { errorResponse, type IdContext } from "@/lib/hire/http";
+import { hire, type HireOverrides } from "@/lib/hire/hire";
 
 export const dynamic = "force-dynamic";
 

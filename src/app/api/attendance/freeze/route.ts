@@ -1,12 +1,12 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse, readJson } from "@/lib/attendance/http";
+import { errorResponse, readJson } from "@/lib/time/attendance/http";
 import {
   AttendanceValidationError,
   freezeMonth,
   getMonthStatus,
   unfreezeMonth,
-} from "@/lib/attendance/service";
+} from "@/lib/time/attendance/service";
 
 export const dynamic = "force-dynamic";
 

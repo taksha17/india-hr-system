@@ -1,13 +1,13 @@
 import type { Role } from "@/lib/auth/rbac";
 import { requireAction } from "@/lib/auth/guard";
-import { errorResponse, isUuid, notFound, type IdContext } from "@/lib/employees/http";
+import { errorResponse, isUuid, notFound, type IdContext } from "@/lib/people/http";
 import { DOC_UPLOAD_RULES, MULTIPART_OVERHEAD_BYTES, readBodyLimited } from "@/lib/uploads";
 import {
   addDocument,
   EmployeeValidationError,
   getDocumentFile,
   listDocuments,
-} from "@/lib/employees/service";
+} from "@/lib/people/service";
 
 export const dynamic = "force-dynamic";
 

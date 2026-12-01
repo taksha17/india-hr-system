@@ -32,14 +32,14 @@ const dbState = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/client", async () => {
   const schema = await import("@/lib/db/schema");
-  const { makeFakeClient } = await import("@/lib/recruitment/test-db");
+  const { makeFakeClient } = await import("@/lib/hire/test-db");
   const client = makeFakeClient(dbState);
   return { getDb: () => client, schema };
 });
 vi.mock("@/lib/audit", () => ({ writeAudit: vi.fn(async () => {}) }));
-vi.mock("@/lib/payroll/exports", () => ({ generateExports: generateExportsMock }));
-vi.mock("@/lib/attendance/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/attendance/service")>()),
+vi.mock("@/lib/pay/exports", () => ({ generateExports: generateExportsMock }));
+vi.mock("@/lib/time/attendance/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/time/attendance/service")>()),
   payableDays: payableDaysMock,
   getMonthStatus: vi.fn(async (yearMonth: string) => ({
     yearMonth,

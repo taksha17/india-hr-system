@@ -8,7 +8,7 @@ import {
   listRequestsForEmployee,
   requestLeave,
   type RequestLeaveInput,
-} from "@/lib/leave/service";
+} from "@/lib/time/leave/service";
 
 export const dynamic = "force-dynamic";
 

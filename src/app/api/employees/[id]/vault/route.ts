@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requireAction } from "@/lib/auth/guard";
-import { errorResponse, isUuid, notFound, readJson, type IdContext } from "@/lib/employees/http";
-import { EmployeeValidationError, employeeExists } from "@/lib/employees/service";
+import { errorResponse, isUuid, notFound, readJson, type IdContext } from "@/lib/people/http";
+import { EmployeeValidationError, employeeExists } from "@/lib/people/service";
 import { readVault, writeVault } from "@/lib/vault";
 
 export const dynamic = "force-dynamic";

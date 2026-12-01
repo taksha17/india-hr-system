@@ -1,8 +1,8 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
 import { can } from "@/lib/auth/rbac";
-import { createPolicy, listPolicies, upsertBalance, type CreatePolicyInput, type GrantBalanceInput } from "@/lib/leave/service";
-import { errorResponse, readJson } from "@/lib/leave/http";
+import { createPolicy, listPolicies, upsertBalance, type CreatePolicyInput, type GrantBalanceInput } from "@/lib/time/leave/service";
+import { errorResponse, readJson } from "@/lib/time/leave/http";
 
 export const dynamic = "force-dynamic";
 

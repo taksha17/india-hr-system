@@ -33,7 +33,7 @@ const dbState = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/client", async () => {
   const schema = await import("@/lib/db/schema");
-  const { makeFakeClient } = await import("@/lib/recruitment/test-db");
+  const { makeFakeClient } = await import("@/lib/hire/test-db");
   const client = makeFakeClient(dbState);
   return { getDb: () => client, schema };
 });

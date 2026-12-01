@@ -1,7 +1,7 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse, readJson } from "@/lib/payroll/http";
-import { createDraft, listRuns, PayrollValidationError } from "@/lib/payroll/runService";
+import { errorResponse, readJson } from "@/lib/pay/http";
+import { createDraft, listRuns, PayrollValidationError } from "@/lib/pay/runService";
 
 export const dynamic = "force-dynamic";
 

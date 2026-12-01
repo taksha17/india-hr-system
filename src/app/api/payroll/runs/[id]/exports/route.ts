@@ -1,6 +1,6 @@
 import { requireAction } from "@/lib/auth/guard";
-import { generateExports } from "@/lib/payroll/exports";
-import { errorResponse, readJson, type IdContext } from "@/lib/payroll/http";
+import { generateExports } from "@/lib/pay/exports";
+import { errorResponse, readJson, type IdContext } from "@/lib/pay/http";
 
 export const dynamic = "force-dynamic";
 

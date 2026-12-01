@@ -12,7 +12,7 @@ vi.mock("@/lib/db/client", async () => {
   const client = makeFakeClient(dbState);
   return { getDb: () => client, schema };
 });
-vi.mock("@/lib/employees/service", () => emp);
+vi.mock("@/lib/people/service", () => emp);
 
 import { RecruitmentAccessError, RecruitmentValidationError } from "./openings";
 import { hire } from "./hire";

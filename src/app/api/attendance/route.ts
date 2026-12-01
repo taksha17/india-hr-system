@@ -1,6 +1,6 @@
 import { requireAction } from "@/lib/auth/guard";
 import { can, type Role } from "@/lib/auth/rbac";
-import { errorResponse, readJson } from "@/lib/attendance/http";
+import { errorResponse, readJson } from "@/lib/time/attendance/http";
 import {
   AttendanceValidationError,
   getMonthStatus,
@@ -9,7 +9,7 @@ import {
   payableDays,
   setAttendanceDay,
   type SetAttendanceDayInput,
-} from "@/lib/attendance/service";
+} from "@/lib/time/attendance/service";
 
 export const dynamic = "force-dynamic";
 

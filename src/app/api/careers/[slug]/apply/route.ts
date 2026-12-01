@@ -1,7 +1,7 @@
 import { createRateLimiter } from "@/lib/auth/rate-limit";
-import { submitApplication } from "@/lib/recruitment/apply";
-import { errorResponse, type SlugContext } from "@/lib/recruitment/http";
-import { RecruitmentValidationError } from "@/lib/recruitment/openings";
+import { submitApplication } from "@/lib/hire/apply";
+import { errorResponse, type SlugContext } from "@/lib/hire/http";
+import { RecruitmentValidationError } from "@/lib/hire/openings";
 import { MULTIPART_OVERHEAD_BYTES, readBodyLimited, RESUME_UPLOAD_RULES } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";

@@ -1,7 +1,7 @@
 import type { Role } from "@/lib/auth/rbac";
 import { requireAction } from "@/lib/auth/guard";
-import { errorResponse, isUuid, notFound, readJson, type IdContext } from "@/lib/employees/http";
-import { getSalaryStructures, setSalaryStructure } from "@/lib/employees/service";
+import { errorResponse, isUuid, notFound, readJson, type IdContext } from "@/lib/people/http";
+import { getSalaryStructures, setSalaryStructure } from "@/lib/people/service";
 
 export const dynamic = "force-dynamic";
 

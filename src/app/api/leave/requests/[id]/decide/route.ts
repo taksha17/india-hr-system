@@ -1,6 +1,6 @@
 import { requireAction } from "@/lib/auth/guard";
-import { errorResponse, isUuid, readJson, type IdContext } from "@/lib/leave/http";
-import { decideLeave, LeaveValidationError, type LeaveDecision } from "@/lib/leave/service";
+import { errorResponse, isUuid, readJson, type IdContext } from "@/lib/time/leave/http";
+import { decideLeave, LeaveValidationError, type LeaveDecision } from "@/lib/time/leave/service";
 
 export const dynamic = "force-dynamic";
 

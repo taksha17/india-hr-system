@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { can, type Role } from "@/lib/auth/rbac";
 import { getDb, schema } from "@/lib/db/client";
-import { exportRelPath } from "@/lib/payroll/exports";
+import { exportRelPath } from "@/lib/pay/exports";
 import { readUpload } from "@/lib/uploads";
 import { EssAccessError, EssNotFoundError, EssValidationError } from "./taxDeclaration";
 import { resolveOwnEmployee } from "./ownEmployee";

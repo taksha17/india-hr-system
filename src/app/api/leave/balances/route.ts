@@ -1,7 +1,7 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse } from "@/lib/leave/http";
-import { LeaveValidationError, listBalancesForEmployee } from "@/lib/leave/service";
+import { errorResponse } from "@/lib/time/leave/http";
+import { LeaveValidationError, listBalancesForEmployee } from "@/lib/time/leave/service";
 
 export const dynamic = "force-dynamic";
 

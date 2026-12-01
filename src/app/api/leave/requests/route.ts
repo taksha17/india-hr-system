@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { requireAction } from "@/lib/auth/guard";
 import { can, type Role } from "@/lib/auth/rbac";
 import { getDb, schema } from "@/lib/db/client";
-import { errorResponse, readJson } from "@/lib/leave/http";
+import { errorResponse, readJson } from "@/lib/time/leave/http";
 import {
   LeaveAccessError,
   LeaveValidationError,
@@ -10,7 +10,7 @@ import {
   listRequestsForEmployee,
   requestLeave,
   type RequestLeaveInput,
-} from "@/lib/leave/service";
+} from "@/lib/time/leave/service";
 
 export const dynamic = "force-dynamic";
 

@@ -7,7 +7,7 @@ import { computePayslip } from "../src/computePayslip";
 import { loadRules } from "../src/loadRules";
 import { computePt } from "../src/statutory";
 import type { PayslipInput } from "../src/types";
-import { IN_STATE_CODES } from "../../../src/lib/employees/states";
+import { IN_STATE_CODES } from "../../../src/lib/people/states";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

@@ -1,7 +1,7 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse } from "@/lib/attendance/http";
-import { AttendanceValidationError, importCsv } from "@/lib/attendance/service";
+import { errorResponse } from "@/lib/time/attendance/http";
+import { AttendanceValidationError, importCsv } from "@/lib/time/attendance/service";
 import { MULTIPART_OVERHEAD_BYTES, readBodyLimited, UploadError } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";

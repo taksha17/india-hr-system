@@ -7,8 +7,8 @@ import {
   ExportValidationError,
   filingsForm16Rel,
   generateForm16ForFy,
-} from "@/lib/payroll/exports";
-import { errorResponse, readJson } from "@/lib/payroll/http";
+} from "@/lib/pay/exports";
+import { errorResponse, readJson } from "@/lib/pay/http";
 import { readUpload } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";

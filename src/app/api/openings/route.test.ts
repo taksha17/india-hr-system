@@ -26,17 +26,17 @@ vi.mock("@/lib/auth/session", async () => {
     },
   };
 });
-vi.mock("@/lib/recruitment/openings", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/recruitment/openings")>()),
+vi.mock("@/lib/hire/openings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hire/openings")>()),
   ...svc,
 }));
-vi.mock("@/lib/recruitment/apply", () => apply);
+vi.mock("@/lib/hire/apply", () => apply);
 vi.mock("@/lib/db/client", async () => ({ getDb: () => ({}), schema: await import("@/lib/db/schema") }));
 
 import { GET as listRoute, POST as createRoute } from "./route";
 import { GET as getRoute, PATCH as patchRoute } from "./[id]/route";
 import { POST as applyRoute } from "../careers/[slug]/apply/route";
-import { OpeningClosedError, RecruitmentValidationError } from "@/lib/recruitment/openings";
+import { OpeningClosedError, RecruitmentValidationError } from "@/lib/hire/openings";
 import { UploadError } from "@/lib/uploads";
 
 const id = "11111111-1111-4111-8111-111111111111";

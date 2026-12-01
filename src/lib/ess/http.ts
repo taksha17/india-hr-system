@@ -3,12 +3,12 @@ import {
   AttendanceAccessError,
   AttendanceFrozenError,
   AttendanceValidationError,
-} from "@/lib/attendance/service";
+} from "@/lib/time/attendance/service";
 import {
   LeaveAccessError,
   LeaveNotFoundError,
   LeaveValidationError,
-} from "@/lib/leave/service";
+} from "@/lib/time/leave/service";
 import { EssAccessError, EssNotFoundError, EssValidationError } from "./taxDeclaration";
 
 /** Maps ESS/leave/attendance/auth errors to JSON; unknown errors become a generic 500. */

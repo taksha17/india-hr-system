@@ -1,7 +1,7 @@
 import { requireAction } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/rbac";
-import { errorResponse, readJson, type IdContext } from "@/lib/recruitment/http";
-import { listInterviews, recordInterview } from "@/lib/recruitment/pipeline";
+import { errorResponse, readJson, type IdContext } from "@/lib/hire/http";
+import { listInterviews, recordInterview } from "@/lib/hire/pipeline";
 
 export const dynamic = "force-dynamic";
 

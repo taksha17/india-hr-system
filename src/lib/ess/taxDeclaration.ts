@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { TaxDeclaration } from "@india-hr/payroll-engine";
 import { can, type Role } from "@/lib/auth/rbac";
 import { getDb, schema } from "@/lib/db/client";
-import { financialYearLabel } from "@/lib/payroll/pdfForm16";
+import { financialYearLabel } from "@/lib/pay/pdfForm16";
 import { resolveOwnEmployee } from "./ownEmployee";
 
 export type Actor = { id: string; role: Role };

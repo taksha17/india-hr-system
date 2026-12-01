@@ -3,7 +3,7 @@ import type { Role } from "@/lib/auth/rbac";
 import { errorResponse } from "@/lib/ess/http";
 import { EssValidationError } from "@/lib/ess/taxDeclaration";
 import { resolveOwnEmployee } from "@/lib/ess/ownEmployee";
-import { getMonthStatus, listDaysForEmployee } from "@/lib/attendance/service";
+import { getMonthStatus, listDaysForEmployee } from "@/lib/time/attendance/service";
 
 export const dynamic = "force-dynamic";
 
