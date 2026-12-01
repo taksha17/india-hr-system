@@ -15,6 +15,17 @@ import type {
   PayslipResult,
 } from "./types";
 
+/** Net pay from final lines: earnings − deductions (TDS must already be a deduction line). */
+export function netPayFromLines(lines: PayslipLine[]): number {
+  const earnings = lines
+    .filter((l) => l.kind === "earning")
+    .reduce((s, l) => s + l.amount, 0);
+  const deductions = lines
+    .filter((l) => l.kind === "deduction")
+    .reduce((s, l) => s + l.amount, 0);
+  return Math.round((earnings - deductions) * 100) / 100;
+}
+
 /**
  * Compute a payslip for one employee/month using loaded statutory rules.
  * Includes PF, ESI, PT, LWF (when applicable), and monthly TDS estimate.
@@ -78,17 +89,14 @@ export function computePayslip(
     }
   }
 
-  const earnings = lines
+  const taxableEarnings = lines
     .filter((l) => l.kind === "earning")
-    .reduce((s, l) => s + l.amount, 0);
-  const deductions = lines
-    .filter((l) => l.kind === "deduction")
     .reduce((s, l) => s + l.amount, 0);
 
   let tds = 0;
   if (rules.tds) {
     tds = computeMonthlyTds(
-      earnings,
+      taxableEarnings,
       input.taxDeclaration,
       input.ytdTds,
       input.yearMonth,
@@ -99,12 +107,9 @@ export function computePayslip(
     }
   }
 
-  const netPay =
-    Math.round((earnings - deductions - tds) * 100) / 100;
-
   return {
     lines,
-    netPay,
+    netPay: netPayFromLines(lines),
     tds,
     blockers: [...rules.blockers],
     ruleSnapshots: { ...rules.snapshots },
@@ -153,19 +158,10 @@ export function computeFullAndFinal(
     lines.push({ code: "GRATUITY", amount: gratuity, kind: "earning" });
   }
 
-  const earnings = lines
-    .filter((l) => l.kind === "earning")
-    .reduce((s, l) => s + l.amount, 0);
-  const deductions = lines
-    .filter((l) => l.kind === "deduction")
-    .reduce((s, l) => s + l.amount, 0);
-  const tds = base.tds;
-  const netPay = Math.round((earnings - deductions) * 100) / 100;
-
   return {
     lines,
-    netPay,
-    tds,
+    netPay: netPayFromLines(lines),
+    tds: base.tds,
     blockers: base.blockers,
     ruleSnapshots: base.ruleSnapshots,
   };

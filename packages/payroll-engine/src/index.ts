@@ -1,4 +1,8 @@
-export { computeFullAndFinal, computePayslip } from "./computePayslip";
+export {
+  computeFullAndFinal,
+  computePayslip,
+  netPayFromLines,
+} from "./computePayslip";
 export { loadRules } from "./loadRules";
 export { prorate } from "./prorate";
 export {

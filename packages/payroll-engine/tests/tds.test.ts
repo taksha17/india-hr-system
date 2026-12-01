@@ -1,7 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { computeFullAndFinal, computePayslip } from "../src/computePayslip";
+import {
+  computeFullAndFinal,
+  computePayslip,
+  netPayFromLines,
+} from "../src/computePayslip";
 import { loadRules } from "../src/loadRules";
 import type { FullAndFinalInput, PayslipInput } from "../src/types";
 
@@ -157,5 +161,47 @@ describe("computeFullAndFinal hooks", () => {
 
     const result = computeFullAndFinal(input, rules);
     expect(result.lines.find((l) => l.code === "GRATUITY")).toBeUndefined();
+  });
+
+  it("unifies netPay as earnings minus deduction lines (TDS counted once) for monthly and F&F", () => {
+    const rules = loadRules(rulesDir, "2024-05", "KA");
+    const input: FullAndFinalInput = {
+      ...baseInput({
+        employee: {
+          workState: "KA",
+          joinDate: "2018-05-01",
+          exitDate: "2024-05-31",
+        },
+        structure: [
+          {
+            code: "BASIC",
+            amount: 100000,
+            kind: "earning",
+            pfWage: true,
+            esiWage: false,
+          },
+        ],
+        taxDeclaration: { regime: "new", exemptions: 0 },
+      }),
+      noticePay: 100000,
+      leaveEncashment: 25000,
+      gratuityWage: 100000,
+    };
+
+    const monthly = computePayslip(input, rules);
+    const ff = computeFullAndFinal(input, rules);
+
+    expect(monthly.tds).toBeGreaterThan(0);
+    expect(monthly.lines.some((l) => l.code === "TDS")).toBe(true);
+    expect(monthly.netPay).toBe(netPayFromLines(monthly.lines));
+    expect(ff.netPay).toBe(netPayFromLines(ff.lines));
+
+    const ffExtras =
+      (ff.lines.find((l) => l.code === "NOTICE_PAY")?.amount ?? 0) +
+      (ff.lines.find((l) => l.code === "LEAVE_ENCASHMENT")?.amount ?? 0) +
+      (ff.lines.find((l) => l.code === "GRATUITY")?.amount ?? 0);
+    expect(ff.netPay).toBe(
+      Math.round((monthly.netPay + ffExtras) * 100) / 100,
+    );
   });
 });
