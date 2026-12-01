@@ -9,6 +9,8 @@ const SESSION_COOKIE = "hr_session";
 const PUBLIC_PATHS = [
   "/setup",
   "/login",
+  "/invite",
+  "/api/invite",
   "/api/setup",
   "/api/auth/login",
   "/careers",

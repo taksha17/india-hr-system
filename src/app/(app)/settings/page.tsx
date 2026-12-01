@@ -3,6 +3,7 @@ import { can } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCompanySettings } from "@/lib/company/settings";
 import { CompanySettingsForm } from "./company-settings-form";
+import { InviteUserForm } from "./invite-form";
 
 export const dynamic = "force-dynamic";
 
@@ -21,17 +22,19 @@ export default async function SettingsPage() {
       <header className="hrify-page-header">
         <h1>Settings</h1>
         <p className="lede">
-          Company branding, registrations, and email status for this install.
+          Company branding, registrations, user invites, and email status for this install.
         </p>
       </header>
 
-      {canManageCompany && settings ? (
-        <CompanySettingsForm initial={settings} />
-      ) : (
-        <p className="muted">
-          Company branding is owner-only. User invites land in a later release.
-        </p>
-      )}
+      <div className="stack">
+        {canManageUsers ? <InviteUserForm /> : null}
+
+        {canManageCompany && settings ? (
+          <CompanySettingsForm initial={settings} />
+        ) : (
+          <p className="muted">Company branding is owner-only.</p>
+        )}
+      </div>
     </div>
   );
 }

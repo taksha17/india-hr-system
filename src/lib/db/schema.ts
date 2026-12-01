@@ -87,6 +87,30 @@ export const sessions = pgTable("sessions", {
 });
 
 /**
+ * One-time user invite. Raw token is emailed / put in the URL; only `tokenHash`
+ * is stored. Accepted invites keep `acceptedAt` set so the token cannot be reused.
+ */
+export const userInvites = pgTable(
+  "user_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    role: roleEnum("role").notNull(),
+    /** SHA-256 hex of the raw invite token — raw token never stored. */
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("user_invites_email_idx").on(t.email),
+    check("user_invites_role_not_owner", sql`${t.role} <> 'owner'`),
+  ],
+);
+
+/**
  * Append-only audit trail. `before`/`after` must never hold plaintext vault
  * secrets; `writeAudit` redacts known vault keys before insert.
  */
@@ -439,6 +463,7 @@ export const leaveRequests = pgTable(
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+export type UserInvite = typeof userInvites.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type EmployeeVault = typeof employeeVaults.$inferSelect;
 export type Employee = typeof employees.$inferSelect;

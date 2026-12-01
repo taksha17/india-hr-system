@@ -12,6 +12,8 @@ describe("middleware public allowlist", () => {
     "/api/careers/sre-1a2b3c/apply",
     "/login",
     "/setup",
+    "/invite/abc",
+    "/api/invite/abc",
     "/api/settings/company/logo",
   ])("lets %s through without a session", (p) => expect(isPassThrough(call(p))).toBe(true));
 
