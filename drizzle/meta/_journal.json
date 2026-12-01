@@ -57,6 +57,13 @@
       "when": 1796101711120,
       "tag": "0007_payroll_runs_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796102719847,
+      "tag": "0008_tax_declarations",
+      "breakpoints": true
     }
   ]
 }

@@ -551,6 +551,33 @@ export const payrollLines = pgTable(
   ],
 );
 
+/**
+ * Employee tax declaration for an Indian financial year (e.g. `2026-27`).
+ * Feeds payroll engine `TaxDeclaration` on calculate.
+ */
+export const taxRegimeEnum = pgEnum("tax_regime", ["old", "new"]);
+
+export const taxDeclarations = pgTable(
+  "tax_declarations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    /** Label like `2026-27` (start year–end year short). */
+    financialYear: text("financial_year").notNull(),
+    regime: taxRegimeEnum("regime").notNull(),
+    /** Section 80C / other exemptions total used by TDS estimate (rupees). */
+    exemptions: numeric("exemptions", { precision: 14, scale: 2 }).notNull().default("0"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("tax_declarations_employee_fy_uq").on(t.employeeId, t.financialYear),
+    index("tax_declarations_employee_idx").on(t.employeeId),
+  ],
+);
+
 export type LeavePolicy = typeof leavePolicies.$inferSelect;
 export type LeaveBalance = typeof leaveBalances.$inferSelect;
 export type LeaveRequest = typeof leaveRequests.$inferSelect;
@@ -558,3 +585,4 @@ export type AttendanceDay = typeof attendanceDays.$inferSelect;
 export type AttendanceMonth = typeof attendanceMonths.$inferSelect;
 export type PayrollRun = typeof payrollRuns.$inferSelect;
 export type PayrollLine = typeof payrollLines.$inferSelect;
+export type TaxDeclarationRow = typeof taxDeclarations.$inferSelect;

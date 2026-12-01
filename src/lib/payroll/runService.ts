@@ -6,6 +6,7 @@ import { can, type Role } from "@/lib/auth/rbac";
 import { getMonthStatus, payableDays } from "@/lib/attendance/service";
 import { getDb, schema, type DbClient } from "@/lib/db/client";
 import { decryptField } from "@/lib/vault";
+import { getTaxDeclarationForPayroll } from "@/lib/ess/taxDeclaration";
 import { generateExports } from "./exports";
 
 export type Actor = { id: string; role: Role };
@@ -345,6 +346,7 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
     if (structure && comps.length > 0 && emp.workState && emp.joinDate) {
       const rules = loadRules(rulesDir(), run.yearMonth, emp.workState);
       blockers.push(...rules.blockers);
+      const taxDeclaration = await getTaxDeclarationForPayroll(emp.id, run.yearMonth);
       const result = computePayslip(
         {
           employee: {
@@ -362,6 +364,7 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
               kind: c.kind,
             })),
           ),
+          taxDeclaration,
           ytdTds: 0,
         },
         rules,
