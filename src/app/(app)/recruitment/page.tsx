@@ -23,6 +23,7 @@ export default async function RecruitmentPage() {
     <section>
       <div className="row">
         <h1>Recruitment</h1>
+        <Link href="/recruitment/board">Pipeline board</Link>
         <Link href="/careers" target="_blank">Public careers page ↗</Link>
       </div>
 

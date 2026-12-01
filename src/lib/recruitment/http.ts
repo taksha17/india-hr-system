@@ -6,6 +6,8 @@ import {
   RecruitmentAccessError,
   RecruitmentValidationError,
 } from "./openings";
+import { ApplicationNotFoundError, InvalidStageTransitionError } from "./pipeline";
+import { EmailSendError } from "@/lib/email";
 
 export type IdContext = { params: Promise<{ id: string }> };
 export type SlugContext = { params: Promise<{ slug: string }> };
@@ -17,8 +19,16 @@ export function errorResponse(err: unknown, what: string): Response {
   if (err instanceof UploadError) return Response.json({ error: err.message }, { status: err.status });
   if (err instanceof RecruitmentValidationError) return Response.json({ error: err.message }, { status: 400 });
   if (err instanceof RecruitmentAccessError) return Response.json({ error: "Forbidden" }, { status: 403 });
-  if (err instanceof OpeningNotFoundError) return Response.json({ error: "Not found" }, { status: 404 });
-  if (err instanceof OpeningClosedError) return Response.json({ error: err.message }, { status: 409 });
+  if (err instanceof OpeningNotFoundError || err instanceof ApplicationNotFoundError) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+  if (
+    err instanceof OpeningClosedError ||
+    err instanceof InvalidStageTransitionError
+  ) {
+    return Response.json({ error: err.message }, { status: 409 });
+  }
+  if (err instanceof EmailSendError) return Response.json({ error: err.message }, { status: err.status });
   console.error(`${what} failed`, err);
   return Response.json({ error: `Could not ${what}` }, { status: 500 });
 }

@@ -102,6 +102,7 @@ const employeeFields = {
   firstName: z.string().trim().min(1, "firstName is required").max(100),
   lastName: z.string().trim().min(1, "lastName is required").max(100),
   workEmail: z.string().trim().toLowerCase().email().max(320).nullish().transform((v) => v ?? null),
+  phone: z.string().trim().max(30).nullish().transform((v) => (v ? v : null)),
   designation: optText,
   department: optText,
   employmentType: z.enum(["full_time", "part_time", "contract", "intern"]),
@@ -206,12 +207,20 @@ async function assertValidManager(client: DbClient, managerId: string, selfId?: 
   }
 }
 
-/** Owner/HR only. `joinDate` and `workState` (IN state code) are required. */
-export async function createEmployee(input: CreateEmployeeInput, actor: Actor): Promise<EmployeePublic> {
+/**
+ * Owner/HR only. `joinDate` and `workState` (IN state code) are required.
+ * Pass `client` (a transaction handle) to make the insert + audit part of a
+ * caller's larger transaction (e.g. hire-from-offer).
+ */
+export async function createEmployee(
+  input: CreateEmployeeInput,
+  actor: Actor,
+  client: DbClient = getDb(),
+): Promise<EmployeePublic> {
   requireCan(actor, "employees:manage");
   const data = parse(createSchema, input);
 
-  return getDb().transaction(async (tx) => {
+  return client.transaction(async (tx) => {
     if (data.managerId) await assertValidManager(tx, data.managerId);
     const [created] = await tx.insert(schema.employees).values(data).returning(PUBLIC_COLUMNS);
     await writeAudit(

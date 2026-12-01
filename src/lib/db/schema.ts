@@ -132,6 +132,8 @@ export const employees = pgTable(
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     workEmail: text("work_email"),
+    /** Personal/contact phone; not in the manager-visible whitelist. */
+    phone: text("phone"),
     designation: text("designation"),
     department: text("department"),
     employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
@@ -283,9 +285,74 @@ export const applications = pgTable(
     resumePath: text("resume_path").notNull().unique(),
     resumeMimeType: text("resume_mime_type").notNull(),
     resumeSizeBytes: integer("resume_size_bytes").notNull(),
+    /** Set when the candidate is hired (see lib/recruitment/hire.ts). */
+    hiredEmployeeId: uuid("hired_employee_id").references(() => employees.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
-  (t) => [index("applications_opening_idx").on(t.openingId)],
+  (t) => [index("applications_opening_idx").on(t.openingId), index("applications_stage_idx").on(t.stage)],
+);
+
+/** Interview record + feedback. Feedback is visible to feedback-capable roles only; never holds pay data. */
+export const interviews = pgTable(
+  "interviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    interviewerId: uuid("interviewer_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true, mode: "date" }).notNull(),
+    feedback: text("feedback"),
+    /** 1-5. */
+    rating: integer("rating"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("interviews_application_idx").on(t.applicationId),
+    check("interviews_rating_range", sql`${t.rating} is null or ${t.rating} between 1 and 5`),
+  ],
+);
+
+/** Offer sent to a candidate. Holds pay terms: owner/HR only (recruitment:manage). */
+export const offers = pgTable(
+  "offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    designation: text("designation").notNull(),
+    department: text("department"),
+    employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+    annualCtc: numeric("annual_ctc", { precision: 14, scale: 2 }).notNull(),
+    joinDate: date("join_date", { mode: "string" }).notNull(),
+    /** ISO 3166-2:IN code; optional, hire falls back to the company's single work state. */
+    workState: text("work_state"),
+    notes: text("notes"),
+    sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("offers_application_idx").on(t.applicationId),
+    check("offers_ctc_positive", sql`${t.annualCtc} > 0`),
+  ],
+);
+
+/** Onboarding checklist stub, seeded when a candidate is hired. */
+export const onboardingTasks = pgTable(
+  "onboarding_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    done: boolean("done").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("onboarding_tasks_employee_idx").on(t.employeeId)],
 );
 
 export type Company = typeof companies.$inferSelect;
@@ -299,3 +366,6 @@ export type SalaryStructure = typeof salaryStructures.$inferSelect;
 export type SalaryComponent = typeof salaryComponents.$inferSelect;
 export type JobOpening = typeof jobOpenings.$inferSelect;
 export type Application = typeof applications.$inferSelect;
+export type Interview = typeof interviews.$inferSelect;
+export type Offer = typeof offers.$inferSelect;
+export type OnboardingTask = typeof onboardingTasks.$inferSelect;
