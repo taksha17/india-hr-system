@@ -1,5 +1,7 @@
 # Acmy rollout checklist
 
+> Sample adopter checklist for **Hrify** (shaped around Acmy System). Use it as a template for any first production install.
+
 First production install for Acmy System (1–9 employees). Complete every step before the first live payroll lock. Until `companies.rulesVerifiedAt` is set, the app blocks lock and shows an unverified banner.
 
 ## Prerequisites

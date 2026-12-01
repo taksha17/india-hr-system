@@ -1,36 +1,36 @@
-# india-hr-system
+# Hrify
 
-Self-hosted HR and statutory payroll for Indian SMEs (<50 employees). AGPL-3.0.
+**Self-hosted HR + India statutory payroll for SMEs** — AGPL-3.0, one company per install, rules you can verify and adapt.
 
-See `docs/superpowers/specs/2026-11-30-india-hr-system-design.md` and
-`docs/superpowers/plans/2026-11-30-india-hr-system.md`.
+Hrify covers hire → attendance → payroll draft → CA verify → lock → filings, with employee self-service for leave, payslips, and tax. Built for India SME owners/HR (~5–50 people) and the CA who gates statutory rules before lock.
 
-First adopter rollout: [`docs/acmy-rollout.md`](docs/acmy-rollout.md).
+> Repo folder / npm package may still say `india-hr-system`; the product name in the UI and docs is **Hrify**.
 
-## Status
-
-End-to-end v1: company setup, roles (`owner`, `hr`, `manager`, `employee`), employees,
-recruitment, leave, attendance, statutory payroll engine (all-state rules + CA gate),
-exports, ESS, and Docker. One company per install. Financial year defaults to 1 April.
-
-## Install (Docker Compose)
+## Quickstart (Docker Compose)
 
 Requires Docker with Compose v2.
 
 ```bash
 cp .env.example .env
-# Edit .env: set POSTGRES_PASSWORD, ENCRYPTION_KEY, SESSION_SECRET (see comments in the file)
-#   openssl rand -hex 32   # run twice, once per secret
+# Edit .env: set POSTGRES_PASSWORD, ENCRYPTION_KEY, SESSION_SECRET
+#   openssl rand -hex 32   # run twice — once per secret
 docker compose up --build
 ```
 
-Open <http://localhost:3000>. A fresh install redirects to the setup wizard, which creates the
-company and its owner account. After that, `/setup` redirects to the login page.
+Open <http://localhost:3000>. A fresh install redirects to the setup wizard (company + owner account). Migrations run when the `web` container starts.
 
-Migrations run automatically when the `web` container starts. Back up `ENCRYPTION_KEY`: it will
-protect sensitive vault fields (Aadhaar, PAN, bank) and cannot be recovered if lost.
+**Back up `ENCRYPTION_KEY`.** It encrypts vault fields (Aadhaar, PAN, bank). Losing it makes that ciphertext unrecoverable — see [Adapting Hrify](docs/adapting.md#encryption_key).
 
-If you serve the app over HTTPS behind a reverse proxy, set `COOKIE_SECURE=true`.
+If you serve over HTTPS behind a reverse proxy, set `COOKIE_SECURE=true`.
+
+## Docs
+
+| Doc | Purpose |
+|---|---|
+| [Adapting Hrify](docs/adapting.md) | Branding, settings, rules YAML, module map, invites |
+| [Sample adopter checklist](docs/acmy-rollout.md) | Dry-run → CA verify → first live lock (Acmy-shaped example) |
+| [Productize design](docs/superpowers/specs/2026-12-01-hrify-productize-design.md) | UI/IA, adaptability, module layout |
+| [v1 statutory design](docs/superpowers/specs/2026-11-30-india-hr-system-design.md) | Authoritative payroll / vault / lock behavior |
 
 ## Develop
 
@@ -42,19 +42,19 @@ npm run db:migrate
 npm run dev
 ```
 
-- `npm test` — Vitest (app lib + `@india-hr/payroll-engine`, including rule golden tests)
+- `npm test` — Vitest (app + `@india-hr/payroll-engine`, including rule goldens)
 - `npm run typecheck`
-- `npm run db:generate` — create a migration after editing `src/lib/db/schema.ts`
+- `npm run db:generate` — migration after editing `src/lib/db/schema.ts`
 
-CI runs `npm test` on every pull request (`.github/workflows/ci.yml`). Golden rule failures fail the build.
+CI runs `npm test` on every pull request. Golden rule failures fail the build.
 
 ## Layout
 
-- `src/` — Next.js App Router app (UI, API, auth)
+- `src/` — Next.js App Router (UI, API, auth); domain libs under `src/lib/{people,hire,time,pay,ess,…}`
 - `drizzle/` — SQL migrations
-- `packages/payroll-engine/` — pure payroll engine (unit + golden tests)
-- `rules/` — versioned statutory YAML (PF, ESI, PT, LWF, TDS)
+- `packages/payroll-engine/` — pure statutory math + rule loader (no DB/network)
+- `rules/` — versioned statutory YAML (`pf`, `esi`, `pt`, `lwf`, `tds`)
 
 ## License
 
-AGPL-3.0-only. See `LICENSE`.
+AGPL-3.0-only. See [`LICENSE`](LICENSE).
