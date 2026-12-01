@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { LogoutButton } from "@/app/logout-button";
 import type { Role } from "@/lib/auth/rbac";
 import { navItemsFor, type NavItem } from "./nav";
 
 export type AppShellProps = {
-  companyLegalName: string;
+  companyName: string;
+  accentColor?: string;
+  logoUrl?: string | null;
   user: { name: string; role: Role };
   children: ReactNode;
 };
@@ -64,18 +66,36 @@ function NavLinks({
   );
 }
 
-export function AppShell({ companyLegalName, user, children }: AppShellProps) {
+export function AppShell({
+  companyName,
+  accentColor,
+  logoUrl,
+  user,
+  children,
+}: AppShellProps) {
   const [open, setOpen] = useState(false);
   const items = navItemsFor(user.role);
+  const accentStyle: CSSProperties | undefined = accentColor
+    ? ({ ["--hrify-accent"]: accentColor } as CSSProperties)
+    : undefined;
 
   return (
-    <div className={`hrify-shell${open ? " is-nav-open" : ""}`}>
+    <div
+      className={`hrify-shell${open ? " is-nav-open" : ""}`}
+      style={accentStyle}
+    >
       <aside className="hrify-sidebar" id="hrify-sidebar">
         <div className="hrify-brand">
-          <Link href="/" className="hrify-wordmark" onClick={() => setOpen(false)}>
-            Hrify
-          </Link>
-          <p className="hrify-company">{companyLegalName}</p>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="hrify-logo" src={logoUrl} alt="" width={36} height={36} />
+          ) : null}
+          <div>
+            <Link href="/" className="hrify-wordmark" onClick={() => setOpen(false)}>
+              Hrify
+            </Link>
+            <p className="hrify-company">{companyName}</p>
+          </div>
         </div>
         <NavLinks items={items} onNavigate={() => setOpen(false)} />
       </aside>
@@ -101,8 +121,12 @@ export function AppShell({ companyLegalName, user, children }: AppShellProps) {
             Menu
           </button>
           <div className="hrify-topbar-brand">
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="hrify-logo-sm" src={logoUrl} alt="" width={24} height={24} />
+            ) : null}
             <span className="hrify-wordmark-sm">Hrify</span>
-            <span className="hrify-topbar-company">{companyLegalName}</span>
+            <span className="hrify-topbar-company">{companyName}</span>
           </div>
           <div className="hrify-user">
             <span className="who">

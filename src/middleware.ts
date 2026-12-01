@@ -5,7 +5,16 @@ import { NextResponse, type NextRequest } from "next/server";
 const SESSION_COOKIE = "hr_session";
 
 // /careers and /api/careers are the public job board + application endpoint (no employee data).
-const PUBLIC_PATHS = ["/setup", "/login", "/api/setup", "/api/auth/login", "/careers", "/api/careers"];
+// Company logo GET is public branding for login/careers; POST still requires company:manage in-handler.
+const PUBLIC_PATHS = [
+  "/setup",
+  "/login",
+  "/api/setup",
+  "/api/auth/login",
+  "/careers",
+  "/api/careers",
+  "/api/settings/company/logo",
+];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

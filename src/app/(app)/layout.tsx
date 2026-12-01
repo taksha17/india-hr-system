@@ -4,6 +4,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import type { Role } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCompany } from "@/lib/company";
+import { accentCssVar, companyDisplayName } from "@/lib/company/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <AppShell
-      companyLegalName={company.legalName}
+      companyName={companyDisplayName(company)}
+      accentColor={accentCssVar(company.accentColor)}
+      logoUrl={company.logoPath ? "/api/settings/company/logo" : null}
       user={{ name: user.name, role: user.role as Role }}
     >
       {children}

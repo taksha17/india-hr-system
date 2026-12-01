@@ -29,6 +29,12 @@ export const companies = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     singleton: boolean("singleton").notNull().default(true).unique(),
     legalName: text("legal_name").notNull(),
+    /** Optional product/display name; UI prefers this over legalName when set. */
+    displayName: text("display_name"),
+    /** Relative path under uploads root, e.g. `logos/<uuid>.png`. */
+    logoPath: text("logo_path"),
+    /** Optional `#RRGGBB` brand accent; null means default Hrify token. */
+    accentColor: text("accent_color"),
     gstin: text("gstin"),
     pan: text("pan"),
     tan: text("tan"),

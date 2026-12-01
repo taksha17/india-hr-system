@@ -106,7 +106,31 @@ button:disabled { opacity: 0.6; cursor: wait; }
   flex-direction: column;
   gap: 1.25rem;
 }
-.hrify-brand { padding: 0 0.5rem; }
+.hrify-brand {
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+.hrify-logo,
+.hrify-logo-sm,
+.hrify-logo-preview {
+  display: block;
+  object-fit: contain;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.hrify-logo-sm { background: transparent; }
+.hrify-logo-preview {
+  background: var(--hrify-surface);
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+}
+.hrify-auth .hrify-logo {
+  margin: 0 0 0.75rem;
+  background: var(--hrify-accent-soft);
+}
 .hrify-wordmark {
   color: var(--hrify-sidebar-fg);
   text-decoration: none;
@@ -171,8 +195,9 @@ button:disabled { opacity: 0.6; cursor: wait; }
 }
 .hrify-topbar-brand {
   display: none;
-  flex-direction: column;
-  gap: 0.1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
   flex: 1;
 }
 .hrify-wordmark-sm {

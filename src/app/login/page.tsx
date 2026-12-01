@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AuthChrome } from "@/components/shell/AuthChrome";
 import { getCompany } from "@/lib/company";
+import { accentCssVar, companyDisplayName } from "@/lib/company/settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
@@ -12,7 +13,9 @@ export default async function LoginPage() {
   if (await getCurrentUser()) redirect("/");
   return (
     <AuthChrome
-      companyName={company.legalName}
+      companyName={companyDisplayName(company)}
+      accentColor={accentCssVar(company.accentColor)}
+      logoUrl={company.logoPath ? "/api/settings/company/logo" : null}
       title="Sign in"
       lede="Use your work email and password."
     >

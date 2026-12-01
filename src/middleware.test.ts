@@ -6,10 +6,14 @@ const call = (path: string) => middleware(new NextRequest(`http://localhost${pat
 const isPassThrough = (res: Response) => res.headers.get("x-middleware-next") === "1";
 
 describe("middleware public allowlist", () => {
-  it.each(["/careers", "/careers/sre-1a2b3c", "/api/careers/sre-1a2b3c/apply", "/login", "/setup"])(
-    "lets %s through without a session",
-    (p) => expect(isPassThrough(call(p))).toBe(true),
-  );
+  it.each([
+    "/careers",
+    "/careers/sre-1a2b3c",
+    "/api/careers/sre-1a2b3c/apply",
+    "/login",
+    "/setup",
+    "/api/settings/company/logo",
+  ])("lets %s through without a session", (p) => expect(isPassThrough(call(p))).toBe(true));
 
   it.each(["/recruitment", "/employees", "/api/openings", "/api/employees", "/careersx", "/api/careersx/apply"])(
     "still gates %s",

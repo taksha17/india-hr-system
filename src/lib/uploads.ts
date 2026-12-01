@@ -3,7 +3,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /** Subdirectories under the uploads root. Add new ones here, never from user input. */
-export type UploadDir = "docs" | "resumes";
+export type UploadDir = "docs" | "resumes" | "logos";
 
 export class UploadError extends Error {
   readonly status: number = 400;
