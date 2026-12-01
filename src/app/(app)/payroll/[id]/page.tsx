@@ -85,7 +85,12 @@ export default async function PayrollRunPage({
 
       <div className="stack">
         <h2>Actions</h2>
-        <RunActions runId={run.id} status={run.status} canLock={can(role, "payroll:lock")} />
+        <RunActions
+          runId={run.id}
+          status={run.status}
+          canLock={can(role, "payroll:lock")}
+          canFilings={can(role, "payroll:filings")}
+        />
       </div>
 
       <h2>Exceptions</h2>

@@ -1,18 +1,27 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sendMailMock = vi.hoisted(() => vi.fn(async () => {}));
 const readVaultMock = vi.hoisted(() =>
-  vi.fn(async () => ({
-    aadhaar: null,
-    pan: "ABCDE1234F",
-    uan: "100234567890",
-    bankAccount: "123456789012",
-    ifsc: "HDFC0001234",
-    nominee: null,
-  })),
+  vi.fn(
+    async (): Promise<{
+      aadhaar: string | null;
+      pan: string | null;
+      uan: string | null;
+      bankAccount: string | null;
+      ifsc: string | null;
+      nominee: string | null;
+    }> => ({
+      aadhaar: null,
+      pan: "ABCDE1234F",
+      uan: "100234567890",
+      bankAccount: "123456789012",
+      ifsc: "HDFC0001234",
+      nominee: null,
+    }),
+  ),
 );
 
 const dbState = vi.hoisted(() => ({
@@ -35,12 +44,20 @@ vi.mock("@/lib/vault", async (importOriginal) => ({
 }));
 vi.mock("@/lib/audit", () => ({ writeAudit: vi.fn(async () => {}), REDACTED: "[REDACTED]" }));
 
-import { ExportDraftError, generateExports } from "./exports";
+import {
+  ExportBankDetailsError,
+  ExportDraftError,
+  fyQuarter,
+  generateExports,
+  generateForm16ForFy,
+} from "./exports";
 
 const RUN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const RUN_APR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const EMP = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const HR = "11111111-1111-4111-8111-111111111111";
 const LINE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const LINE_APR = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
 
 let uploadsDir: string;
 
@@ -115,14 +132,22 @@ function companyRow() {
   };
 }
 
-/** Queue DB results for a successful generateExports call. */
-function queueLockedExportReads() {
+/**
+ * Queue DB results for generateExports.
+ * Extra selects: locked runs in FY quarter + their lines (+ employees if needed).
+ */
+function queueLockedExportReads(opts?: { quarterRuns?: unknown[]; quarterLines?: unknown[] }) {
   dbState.lines = [lineRow()];
+  const quarterRuns = opts?.quarterRuns ?? [lockedRun()];
+  const quarterLines = opts?.quarterLines ?? [...dbState.lines];
   dbState.results = [
     [lockedRun()], // load run
     [...dbState.lines], // load lines
     [employeeRow()], // employees for line ids
     [companyRow()], // company
+    quarterRuns, // locked runs in quarter
+    quarterLines, // all lines for those runs
+    [employeeRow()], // employees for quarter aggregate (if needed)
   ];
 }
 
@@ -135,7 +160,15 @@ beforeEach(async () => {
   dbState.calls = [];
   dbState.lines = [];
   sendMailMock.mockReset();
-  readVaultMock.mockClear();
+  readVaultMock.mockReset();
+  readVaultMock.mockImplementation(async () => ({
+    aadhaar: null,
+    pan: "ABCDE1234F",
+    uan: "100234567890",
+    bankAccount: "123456789012",
+    ifsc: "HDFC0001234",
+    nominee: null,
+  }));
 });
 
 afterEach(async () => {
@@ -143,29 +176,33 @@ afterEach(async () => {
   delete process.env.UPLOADS_DIR;
 });
 
+describe("fyQuarter", () => {
+  it("maps June to FY Q1 for April FY start", () => {
+    const q = fyQuarter("2026-06", 4);
+    expect(q).toEqual({
+      fyLabel: "2026-27",
+      quarter: 1,
+      months: ["2026-04", "2026-05", "2026-06"],
+    });
+  });
+});
+
 describe("generateExports", () => {
-  it("on a locked run creates expected export filenames", async () => {
+  it("on a locked run creates expected export filenames (no eager Form 16)", async () => {
     queueLockedExportReads();
 
-    await generateExports(RUN);
+    await generateExports(RUN, { notify: true });
 
     const dir = path.join(uploadsDir, "exports", RUN);
     const top = await readdir(dir);
     expect(top).toEqual(
-      expect.arrayContaining([
-        "bank.csv",
-        "pf_ecr.txt",
-        "esi.csv",
-        "pt_statement.csv",
-        "form24q.csv",
-        "payslips",
-        "form16",
-      ]),
+      expect.arrayContaining(["bank.csv", "pf_ecr.txt", "esi.csv", "pt_statement.csv", "payslips"]),
     );
+    expect(top).not.toContain("form16");
+    expect(top).not.toContain("form24q.csv");
+
     const payslips = await readdir(path.join(dir, "payslips"));
     expect(payslips).toContain("EMP-0001.pdf");
-    const form16 = await readdir(path.join(dir, "form16"));
-    expect(form16).toContain("EMP-0001.pdf");
 
     const bank = await readFile(path.join(dir, "bank.csv"), "utf8");
     const header = bank.trim().split("\n")[0];
@@ -174,6 +211,14 @@ describe("generateExports", () => {
     expect(bank).toContain("123456789012");
     expect(bank).toContain("HDFC0001234");
     expect(bank).toContain("42500.50");
+
+    const f24 = await readFile(
+      path.join(uploadsDir, "exports", "filings", "form24q", "2026-27-Q1.csv"),
+      "utf8",
+    );
+    expect(f24).toContain("employee_code,employee_pan,year_month,tds_amount,net_pay");
+    expect(f24).toContain("2026-06");
+    expect(f24).toContain("161.50");
 
     expect(readVaultMock).toHaveBeenCalledWith(EMP, HR);
     expect(sendMailMock).toHaveBeenCalledWith(
@@ -184,6 +229,34 @@ describe("generateExports", () => {
     );
   });
 
+  it("writes Form 24Q as a quarter aggregate including other locked months", async () => {
+    const aprRun = lockedRun({ id: RUN_APR, yearMonth: "2026-04" });
+    const aprLine = lineRow({
+      id: LINE_APR,
+      runId: RUN_APR,
+      netPay: "40000.00",
+      linesJson: [
+        { code: "BASIC", amount: 30000, kind: "earning" },
+        { code: "TDS", amount: 100, kind: "deduction" },
+      ],
+    });
+    queueLockedExportReads({
+      quarterRuns: [aprRun, lockedRun()],
+      quarterLines: [aprLine, lineRow()],
+    });
+
+    await generateExports(RUN);
+
+    const f24 = await readFile(
+      path.join(uploadsDir, "exports", "filings", "form24q", "2026-27-Q1.csv"),
+      "utf8",
+    );
+    expect(f24).toContain("2026-04");
+    expect(f24).toContain("2026-06");
+    expect(f24).toContain("100.00");
+    expect(f24).toContain("161.50");
+  });
+
   it("throws when the run is still a draft", async () => {
     dbState.results = [[draftRun()]];
     await expect(generateExports(RUN)).rejects.toSatisfy(
@@ -192,20 +265,61 @@ describe("generateExports", () => {
     );
   });
 
-  it("regenerating PDFs does not change the stored netPay snapshot", async () => {
+  it("hard-fails bank.csv when a payable employee lacks bank details", async () => {
+    readVaultMock.mockImplementation(async () => ({
+      aadhaar: null,
+      pan: "ABCDE1234F",
+      uan: "100234567890",
+      bankAccount: null,
+      ifsc: null,
+      nominee: null,
+    }));
     queueLockedExportReads();
-    await generateExports(RUN);
+    await expect(generateExports(RUN)).rejects.toBeInstanceOf(ExportBankDetailsError);
+    await expect(
+      access(path.join(uploadsDir, "exports", RUN, "bank.csv")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("regenerating PDFs does not change netPay and does not re-email by default", async () => {
+    queueLockedExportReads();
+    await generateExports(RUN, { notify: true });
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
 
     const before = String(dbState.lines[0]!.netPay);
     expect(before).toBe("42500.50");
 
-    // Second pass: same locked snapshot; exporters must not update lines.
     queueLockedExportReads();
     dbState.lines[0]!.netPay = "42500.50";
-    await generateExports(RUN);
+    await generateExports(RUN); // notify defaults false
 
     expect(String(dbState.lines[0]!.netPay)).toBe(before);
-    const updates = dbState.calls.filter((c) => c.method === "update");
-    expect(updates).toHaveLength(0);
+    expect(dbState.calls.filter((c) => c.method === "update")).toHaveLength(0);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips payslip-ready email on notify:true when already notified", async () => {
+    queueLockedExportReads();
+    await generateExports(RUN, { notify: true });
+    queueLockedExportReads();
+    await generateExports(RUN, { notify: true });
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("generateForm16ForFy", () => {
+  it("writes Form 16 PDFs under filings for the FY from locked runs", async () => {
+    dbState.results = [
+      [companyRow()],
+      [lockedRun()], // locked runs in FY months
+      [lineRow()],
+      [employeeRow()],
+    ];
+
+    await generateForm16ForFy("2026-27", HR);
+
+    const pdf = path.join(uploadsDir, "exports", "filings", "form16", "2026-27", "EMP-0001.pdf");
+    const buf = await readFile(pdf);
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
   });
 });

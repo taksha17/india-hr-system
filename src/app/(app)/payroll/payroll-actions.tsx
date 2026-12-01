@@ -83,19 +83,26 @@ export function RunActions({
   runId,
   status,
   canLock,
+  canFilings = false,
 }: {
   runId: string;
   status: "draft" | "locked";
   canLock: boolean;
+  /** Owner/HR: re-run exporters if post-lock export failed. */
+  canFilings?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function post(path: string, label: string) {
+  async function post(path: string, label: string, body?: unknown) {
     setError(null);
     setBusy(label);
     try {
-      const res = await fetch(path, { method: "POST" });
+      const res = await fetch(path, {
+        method: "POST",
+        headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? `Could not ${label}`);
       if (data.run?.id && data.run.id !== runId) {
@@ -129,13 +136,24 @@ export function RunActions({
         </>
       )}
       {status === "locked" && (
-        <button
-          type="button"
-          disabled={!!busy}
-          onClick={() => post(`/api/payroll/runs/${runId}/adjustment`, "adjustment")}
-        >
-          {busy === "adjustment" ? "Creating…" : "Create adjustment"}
-        </button>
+        <>
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => post(`/api/payroll/runs/${runId}/adjustment`, "adjustment")}
+          >
+            {busy === "adjustment" ? "Creating…" : "Create adjustment"}
+          </button>
+          {canFilings && (
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => post(`/api/payroll/runs/${runId}/exports`, "regenerate exports", { notify: false })}
+            >
+              {busy === "regenerate exports" ? "Regenerating…" : "Regenerate exports"}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

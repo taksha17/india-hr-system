@@ -1,18 +1,18 @@
-import { readdir } from "node:fs/promises";
-import path from "node:path";
 import { eq } from "drizzle-orm";
 import { requireAction } from "@/lib/auth/guard";
 import { getDb, schema } from "@/lib/db/client";
 import {
-  EXPORT_TYPES,
   ExportDraftError,
   ExportNotFoundError,
-  exportDirForRun,
+  RUN_EXPORT_TYPES,
   exportRelPath,
-  type ExportType,
+  filingsForm24qRel,
+  fyQuarter,
+  type RunExportType,
 } from "@/lib/payroll/exports";
 import { errorResponse } from "@/lib/payroll/http";
 import { readUpload } from "@/lib/uploads";
+import path from "node:path";
 
 export const dynamic = "force-dynamic";
 
@@ -24,23 +24,33 @@ const MIME: Record<string, string> = {
   ".pdf": "application/pdf",
 };
 
-function isExportType(t: string): t is ExportType {
-  return (EXPORT_TYPES as readonly string[]).includes(t);
+function isRunExportType(t: string): t is RunExportType {
+  return (RUN_EXPORT_TYPES as readonly string[]).includes(t);
 }
 
 /**
- * Download a locked-run export. Owner + HR via `payroll:filings` for all types
- * in v1 (including bank CSV).
- *
- * For `payslips` / `form16`, pass `?employeeCode=EMP-0001`.
+ * Download a locked-run export. Owner + HR via `payroll:filings`.
+ * `form24q` resolves to the FY-quarter aggregate file.
+ * Form 16 is FY-scoped — use `/api/payroll/filings/form16`.
  */
 export async function GET(request: Request, ctx: Ctx): Promise<Response> {
   try {
     await requireAction("payroll:filings");
     const { id: runId, type: rawType } = await ctx.params;
-    if (!isExportType(rawType)) {
+
+    if (rawType === "form16") {
       return Response.json(
-        { error: `Unknown export type (allowed: ${EXPORT_TYPES.join(", ")})` },
+        {
+          error:
+            "Form 16 is generated per financial year. Use POST/GET /api/payroll/filings/form16?fy=YYYY-YY&employeeCode=…",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!isRunExportType(rawType)) {
+      return Response.json(
+        { error: `Unknown export type (allowed: ${RUN_EXPORT_TYPES.join(", ")})` },
         { status: 400 },
       );
     }
@@ -59,40 +69,40 @@ export async function GET(request: Request, ctx: Ctx): Promise<Response> {
     const url = new URL(request.url);
     const employeeCode = url.searchParams.get("employeeCode") ?? undefined;
 
-    if (type === "payslips" || type === "form16") {
+    if (type === "payslips") {
       if (!employeeCode) {
-        const dir = path.join(exportDirForRun(runId), type === "payslips" ? "payslips" : "form16");
-        try {
-          const files = await readdir(dir);
-          return Response.json(
-            {
-              error: "employeeCode query param required",
-              available: files
-                .filter((f) => f.endsWith(".pdf"))
-                .map((f) => f.replace(/\.pdf$/, "")),
-            },
-            { status: 400 },
-          );
-        } catch {
-          throw new ExportNotFoundError(`No ${type} files for this run`);
-        }
+        return Response.json(
+          { error: "employeeCode query param required (open Filings hub for per-employee links)" },
+          { status: 400 },
+        );
       }
       const rel = exportRelPath(runId, type, employeeCode);
       let buf: Buffer;
       try {
         buf = await readUpload(rel);
       } catch {
-        throw new ExportNotFoundError(`${type} for ${employeeCode} not found`);
+        throw new ExportNotFoundError(`payslip for ${employeeCode} not found`);
       }
       return new Response(new Uint8Array(buf), {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${employeeCode}-${type}.pdf"`,
+          "Content-Disposition": `attachment; filename="${employeeCode}-payslip.pdf"`,
         },
       });
     }
 
-    const rel = exportRelPath(runId, type);
+    let rel: string;
+    if (type === "form24q") {
+      const [company] = await getDb().select().from(schema.companies).limit(1);
+      const { fyLabel, quarter } = fyQuarter(
+        run.yearMonth,
+        company?.financialYearStartMonth ?? 4,
+      );
+      rel = filingsForm24qRel(fyLabel, quarter);
+    } else {
+      rel = exportRelPath(runId, type);
+    }
+
     let buf: Buffer;
     try {
       buf = await readUpload(rel);
@@ -108,12 +118,6 @@ export async function GET(request: Request, ctx: Ctx): Promise<Response> {
       },
     });
   } catch (err) {
-    if (err instanceof ExportDraftError) {
-      return Response.json({ error: err.message }, { status: 409 });
-    }
-    if (err instanceof ExportNotFoundError) {
-      return Response.json({ error: err.message }, { status: 404 });
-    }
     return errorResponse(err, "download payroll export");
   }
 }
