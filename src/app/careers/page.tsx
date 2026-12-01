@@ -13,7 +13,10 @@ export default async function CareersPage() {
   const name = company ? companyDisplayName(company) : null;
   const accent = accentCssVar(company?.accentColor);
   const accentStyle: CSSProperties | undefined = accent
-    ? ({ ["--hrify-accent"]: accent } as CSSProperties)
+    ? ({
+        ["--hrify-accent"]: accent,
+        ["--accent"]: accent,
+      } as CSSProperties)
     : undefined;
   return (
     <main className="page" style={accentStyle}>

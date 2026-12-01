@@ -17,7 +17,10 @@ export function AuthChrome({
   children: ReactNode;
 }) {
   const accentStyle: CSSProperties | undefined = accentColor
-    ? ({ ["--hrify-accent"]: accentColor } as CSSProperties)
+    ? ({
+        ["--hrify-accent"]: accentColor,
+        ["--accent"]: accentColor,
+      } as CSSProperties)
     : undefined;
 
   return (

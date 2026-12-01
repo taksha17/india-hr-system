@@ -76,7 +76,10 @@ export function AppShell({
   const [open, setOpen] = useState(false);
   const items = navItemsFor(user.role);
   const accentStyle: CSSProperties | undefined = accentColor
-    ? ({ ["--hrify-accent"]: accentColor } as CSSProperties)
+    ? ({
+        ["--hrify-accent"]: accentColor,
+        ["--accent"]: accentColor,
+      } as CSSProperties)
     : undefined;
 
   return (

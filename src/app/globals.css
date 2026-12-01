@@ -70,6 +70,8 @@ button:disabled { opacity: 0.6; cursor: wait; }
 
 /* Auth chrome */
 .hrify-auth {
+  /* Re-bind so company --hrify-accent overrides reach var(--accent) consumers */
+  --accent: var(--hrify-accent);
   min-height: 100vh;
   display: grid;
   place-items: center;
@@ -94,6 +96,8 @@ button:disabled { opacity: 0.6; cursor: wait; }
 
 /* App shell */
 .hrify-shell {
+  /* Re-bind so company --hrify-accent overrides reach var(--accent) consumers */
+  --accent: var(--hrify-accent);
   min-height: 100vh;
   display: grid;
   grid-template-columns: 15.5rem 1fr;
