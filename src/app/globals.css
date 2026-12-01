@@ -99,3 +99,7 @@ textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.55rem 0.
 .board-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
 .board-actions button { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
 .muted { color: var(--muted); font-size: 0.8rem; }
+
+.offer-form { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); }
+.offer-form label { margin: 0; font-size: 0.75rem; }
+.offer-form input, .offer-form select { font-size: 0.8rem; padding: 0.35rem 0.45rem; }
