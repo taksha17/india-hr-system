@@ -6,20 +6,19 @@ export const dynamic = "force-dynamic";
 
 /**
  * Re-run exporters for a locked payroll run (e.g. after a failed post-lock export).
- * Body optional: `{ "notify": true }` to send payslip-ready mail if not yet notified.
- * Default notify=false so PDF regen does not re-email.
+ * Payslip-ready email is sent automatically when `.payslip-notified` is still
+ * missing (first successful export); skipped once the marker exists.
  */
 export async function POST(request: Request, ctx: IdContext): Promise<Response> {
   try {
     await requireAction("payroll:filings");
     const { id } = await ctx.params;
-    let notify = false;
+    // Accept optional JSON body for forward-compat; email follows marker rule.
     if (request.headers.get("content-type")?.includes("application/json")) {
-      const body = (await readJson(request)) as { notify?: unknown };
-      notify = body?.notify === true;
+      await readJson(request).catch(() => ({}));
     }
-    await generateExports(id, { notify });
-    return Response.json({ ok: true, runId: id, notify });
+    await generateExports(id);
+    return Response.json({ ok: true, runId: id });
   } catch (err) {
     return errorResponse(err, "regenerate payroll exports");
   }

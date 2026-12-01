@@ -191,7 +191,7 @@ describe("generateExports", () => {
   it("on a locked run creates expected export filenames (no eager Form 16)", async () => {
     queueLockedExportReads();
 
-    await generateExports(RUN, { notify: true });
+    await generateExports(RUN);
 
     const dir = path.join(uploadsDir, "exports", RUN);
     const top = await readdir(dir);
@@ -281,9 +281,9 @@ describe("generateExports", () => {
     ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("regenerating PDFs does not change netPay and does not re-email by default", async () => {
+  it("regenerating PDFs does not change netPay and does not re-email once notified", async () => {
     queueLockedExportReads();
-    await generateExports(RUN, { notify: true });
+    await generateExports(RUN);
     expect(sendMailMock).toHaveBeenCalledTimes(1);
 
     const before = String(dbState.lines[0]!.netPay);
@@ -291,19 +291,56 @@ describe("generateExports", () => {
 
     queueLockedExportReads();
     dbState.lines[0]!.netPay = "42500.50";
-    await generateExports(RUN); // notify defaults false
+    await generateExports(RUN);
 
     expect(String(dbState.lines[0]!.netPay)).toBe(before);
     expect(dbState.calls.filter((c) => c.method === "update")).toHaveLength(0);
     expect(sendMailMock).toHaveBeenCalledTimes(1);
   });
 
-  it("skips payslip-ready email on notify:true when already notified", async () => {
+  it("skips payslip-ready email when .payslip-notified marker already exists", async () => {
     queueLockedExportReads();
-    await generateExports(RUN, { notify: true });
+    await generateExports(RUN);
     queueLockedExportReads();
-    await generateExports(RUN, { notify: true });
+    await generateExports(RUN);
     expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("emails on first successful regen after a failed lock-time export", async () => {
+    readVaultMock.mockImplementation(async () => ({
+      aadhaar: null,
+      pan: "ABCDE1234F",
+      uan: "100234567890",
+      bankAccount: null,
+      ifsc: null,
+      nominee: null,
+    }));
+    queueLockedExportReads();
+    await expect(generateExports(RUN)).rejects.toBeInstanceOf(ExportBankDetailsError);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    await expect(
+      access(path.join(uploadsDir, "exports", RUN, ".payslip-notified")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+
+    // Recovery regen (UI posts without notify) — bank fixed, marker still absent → email.
+    readVaultMock.mockImplementation(async () => ({
+      aadhaar: null,
+      pan: "ABCDE1234F",
+      uan: "100234567890",
+      bankAccount: "123456789012",
+      ifsc: "HDFC0001234",
+      nominee: null,
+    }));
+    queueLockedExportReads();
+    await generateExports(RUN);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+    expect(sendMailMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "ada@example.com",
+        subject: expect.stringMatching(/payslip ready/i),
+      }),
+    );
+    await access(path.join(uploadsDir, "exports", RUN, ".payslip-notified"));
   });
 });
 

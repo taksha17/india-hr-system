@@ -29,8 +29,8 @@ export type ExportType = (typeof EXPORT_TYPES)[number];
 
 export type GenerateExportsOptions = {
   /**
-   * When true, send payslip-ready emails if this run has not been notified yet
-   * (marker file). Default false so regenerating PDFs does not re-email.
+   * Reserved for callers; email is driven solely by the `.payslip-notified`
+   * marker (see `generateExports`). Kept for lock/regen API compatibility.
    */
   notify?: boolean;
 };
@@ -189,12 +189,17 @@ async function loadEmployees(ids: string[]): Promise<EmpRow[]> {
  * Writes payslip PDFs, bank CSV, PF ECR, ESI, PT under `uploads/exports/{runId}/`,
  * and replaces the FY-quarter Form 24Q aggregate under `uploads/exports/filings/form24q/`.
  * Does not write Form 16 (use `generateForm16ForFy`). Never mutates `netPay`.
+ *
+ * Payslip-ready email rule: on every successful export, if
+ * `uploads/exports/{runId}/.payslip-notified` is absent, send mail and write
+ * the marker; if the marker already exists, skip email. Lock and regenerate
+ * share this rule so a failed first export (e.g. missing bank) still emails
+ * on the first successful recovery regen.
  */
 export async function generateExports(
   runId: string,
-  opts: GenerateExportsOptions = {},
+  _opts: GenerateExportsOptions = {},
 ): Promise<void> {
-  const notify = opts.notify === true;
   const db = getDb();
 
   const [run] = await db
@@ -422,36 +427,34 @@ export async function generateExports(
   const f24Abs = path.join(uploadsRoot(), filingsForm24qRel(fyLabel, quarter));
   await writeText(f24Abs, f24Rows.join("\n") + "\n");
 
-  // --- Email (first successful notify only) ---
-  if (notify) {
-    const marker = path.join(outDir, NOTIFIED_MARKER);
-    let already = false;
-    try {
-      await access(marker);
-      already = true;
-    } catch {
-      already = false;
+  // --- Email: first successful export only (marker absent → send + write) ---
+  const marker = path.join(outDir, NOTIFIED_MARKER);
+  let alreadyNotified = false;
+  try {
+    await access(marker);
+    alreadyNotified = true;
+  } catch {
+    alreadyNotified = false;
+  }
+  if (!alreadyNotified) {
+    for (const line of included) {
+      const emp = empById.get(line.employeeId);
+      if (!emp?.workEmail) continue;
+      await sendMail({
+        to: emp.workEmail,
+        subject: `Payslip ready — ${run.yearMonth}`,
+        text: [
+          `Dear ${emp.firstName} ${emp.lastName},`,
+          "",
+          `Your payslip for ${run.yearMonth} is ready.`,
+          "Sign in to the HR portal to download it.",
+          "",
+          "Regards,",
+          "HR",
+        ].join("\n"),
+      });
     }
-    if (!already) {
-      for (const line of included) {
-        const emp = empById.get(line.employeeId);
-        if (!emp?.workEmail) continue;
-        await sendMail({
-          to: emp.workEmail,
-          subject: `Payslip ready — ${run.yearMonth}`,
-          text: [
-            `Dear ${emp.firstName} ${emp.lastName},`,
-            "",
-            `Your payslip for ${run.yearMonth} is ready.`,
-            "Sign in to the HR portal to download it.",
-            "",
-            "Regards,",
-            "HR",
-          ].join("\n"),
-        });
-      }
-      await writeText(marker, new Date().toISOString() + "\n");
-    }
+    await writeText(marker, new Date().toISOString() + "\n");
   }
 }
 

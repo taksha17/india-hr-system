@@ -493,8 +493,8 @@ export async function lock(runId: string, actor: Actor): Promise<PayrollRunDto> 
   });
 
   // After commit — Task 11 I/O must not hold or abort the lock transaction.
-  // notify:true emails once; regenerating exports later defaults to no email.
-  await generateExports(runId, { notify: true });
+  // Email fires on first successful export (marker); regen after failure still notifies.
+  await generateExports(runId);
   return locked;
 }
 

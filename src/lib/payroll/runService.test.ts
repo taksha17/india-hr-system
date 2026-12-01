@@ -151,7 +151,7 @@ describe("lock — Review Focus", () => {
     const excluded = out.lines?.find((l) => l.employeeId === EMP);
     expect(excluded?.excluded).toBe(true);
     expect(excluded?.exclusionReason).toMatch(/missing PAN/i);
-    expect(generateExportsMock).toHaveBeenCalledWith(RUN, { notify: true });
+    expect(generateExportsMock).toHaveBeenCalledWith(RUN);
     const txEnd = dbState.calls.findIndex(
       (c) => c.method === "transaction" && c.args[0] === "end",
     );
