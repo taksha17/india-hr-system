@@ -3,7 +3,12 @@ import { can, type Role } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db/client";
 import { listEmployees } from "@/lib/employees/service";
-import { listPendingForActor, listPolicies, listRequestsForEmployee } from "@/lib/leave/service";
+import {
+  listBalancesForEmployee,
+  listPendingForActor,
+  listPolicies,
+  listRequestsForEmployee,
+} from "@/lib/leave/service";
 import { DecideButtons, GrantBalanceForm, PolicyForm, RequestLeaveForm } from "./leave-actions";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +39,7 @@ export default async function LeavePage() {
     .limit(1);
 
   const ownRequests = ownEmp ? await listRequestsForEmployee(ownEmp.id, actor) : [];
+  const ownBalances = ownEmp ? await listBalancesForEmployee(ownEmp.id, actor) : [];
   const pending = canApprove ? await listPendingForActor(actor) : [];
 
   const employeeOptions =
@@ -44,10 +50,37 @@ export default async function LeavePage() {
         }))
       : [];
 
+  const lede = ownEmp
+    ? "Request time off, review your balances, and decide team requests."
+    : "Request time off and decide team requests.";
+
   return (
     <section>
       <h1>Leave</h1>
-      <p className="lede">Request time off, review balances, and decide team requests.</p>
+      <p className="lede">{lede}</p>
+
+      {ownEmp && (
+        <div className="stack">
+          <h2>Your balances</h2>
+          {ownBalances.length === 0 ? (
+            <p className="muted">No leave balances yet. Ask HR to grant an entitlement.</p>
+          ) : (
+            <ul className="list">
+              {ownBalances.map((b) => (
+                <li key={b.id}>
+                  <strong>
+                    {b.policyCode ?? "Policy"} — {b.policyName}
+                  </strong>
+                  <div>
+                    {b.daysRemaining} day{b.daysRemaining === "1" ? "" : "s"} remaining
+                    <span className="muted"> · leave year {b.leaveYear}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {canApprove && (
         <div className="stack">

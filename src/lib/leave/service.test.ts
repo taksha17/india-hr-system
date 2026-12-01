@@ -19,6 +19,7 @@ import {
   decideLeave,
   LeaveAccessError,
   LeaveValidationError,
+  listBalancesForEmployee,
   requestLeave,
 } from "./service";
 
@@ -29,7 +30,9 @@ const MGR_EMP = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const MGR_USER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const OTHER_USER = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const HR_USER = "11111111-1111-4111-8111-111111111111";
+const EMP_USER = "22222222-2222-4222-8222-222222222222";
 const BAL = "99999999-9999-4999-8999-999999999999";
+const OTHER_EMP = "33333333-3333-4333-8333-333333333333";
 
 const updated = () =>
   dbState.calls.filter((c) => c.method === "set").map((c) => c.args[0] as Record<string, unknown>);
@@ -146,6 +149,103 @@ describe("decideLeave", () => {
         subject: expect.stringMatching(/approved/i),
       }),
     );
+  });
+
+  it("emails linked user when workEmail is null", async () => {
+    dbState.results = [
+      [
+        {
+          id: REQ,
+          employeeId: EMP,
+          policyId: POL,
+          fromDate: "2026-06-01",
+          toDate: "2026-06-01",
+          days: "1",
+          status: "pending",
+          reason: "half",
+          decidedBy: null,
+          decidedAt: null,
+          createdAt: new Date(),
+        },
+      ],
+      [{ id: HR_USER, role: "hr", email: "hr@acme.test", name: "HR" }],
+      [
+        {
+          id: EMP,
+          managerId: MGR_EMP,
+          workEmail: null,
+          userId: EMP_USER,
+          firstName: "Asha",
+          lastName: "Rao",
+        },
+      ],
+      [{ id: EMP_USER, email: "asha.login@acme.test" }], // linked user fallback
+      [
+        {
+          id: REQ,
+          employeeId: EMP,
+          policyId: POL,
+          fromDate: "2026-06-01",
+          toDate: "2026-06-01",
+          days: "1",
+          status: "rejected",
+          reason: "half",
+          decidedBy: HR_USER,
+          decidedAt: new Date(),
+          createdAt: new Date(),
+        },
+      ],
+    ];
+    await decideLeave(REQ, "rejected", HR_USER);
+    expect(mail.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "asha.login@acme.test" }),
+    );
+  });
+
+  it("fails the decision when employee has no workEmail and no linked user email", async () => {
+    dbState.results = [
+      [
+        {
+          id: REQ,
+          employeeId: EMP,
+          policyId: POL,
+          fromDate: "2026-06-01",
+          toDate: "2026-06-01",
+          days: "1",
+          status: "pending",
+          reason: "half",
+          decidedBy: null,
+          decidedAt: null,
+          createdAt: new Date(),
+        },
+      ],
+      [{ id: HR_USER, role: "hr", email: "hr@acme.test", name: "HR" }],
+      [
+        {
+          id: EMP,
+          managerId: MGR_EMP,
+          workEmail: null,
+          userId: null,
+          firstName: "Asha",
+          lastName: "Rao",
+        },
+      ],
+    ];
+    await expect(decideLeave(REQ, "rejected", HR_USER)).rejects.toBeInstanceOf(LeaveValidationError);
+    expect(updated()).toHaveLength(0);
+    expect(mail.sendMail).not.toHaveBeenCalled();
+  });
+});
+
+describe("listBalancesForEmployee", () => {
+  it("denies a manager reading balances for someone outside their team", async () => {
+    dbState.results = [
+      [{ id: MGR_EMP }], // actor's own employee id
+      [{ id: OTHER_EMP, managerId: null }], // target not on team
+    ];
+    await expect(
+      listBalancesForEmployee(OTHER_EMP, { id: MGR_USER, role: "manager" }),
+    ).rejects.toBeInstanceOf(LeaveAccessError);
   });
 });
 

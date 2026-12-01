@@ -227,18 +227,31 @@ export async function upsertBalance(input: GrantBalanceInput, actor: Actor): Pro
   return row;
 }
 
+/**
+ * HR/owner: any employee. Manager with leave:approve: self or direct report.
+ * Employee: self only.
+ */
 export async function listBalancesForEmployee(employeeId: string, actor: Actor): Promise<LeaveBalanceDto[]> {
-  if (
-    !can(actor.role, "leave:manage_policies") &&
-    !can(actor.role, "leave:approve") &&
-    !can(actor.role, "leave:request_own")
-  ) {
-    throw new LeaveAccessError();
-  }
-  if (!can(actor.role, "leave:manage_policies") && !can(actor.role, "leave:approve")) {
+  if (can(actor.role, "leave:manage_policies")) {
+    // owner/hr — unrestricted
+  } else if (can(actor.role, "leave:approve")) {
+    const me = await ownEmployeeId(actor.id);
+    if (!me) throw new LeaveAccessError();
+    if (employeeId !== me) {
+      const [target] = await getDb()
+        .select({ managerId: schema.employees.managerId })
+        .from(schema.employees)
+        .where(eq(schema.employees.id, employeeId))
+        .limit(1);
+      if (!target || target.managerId !== me) throw new LeaveAccessError();
+    }
+  } else if (can(actor.role, "leave:request_own")) {
     const me = await ownEmployeeId(actor.id);
     if (me !== employeeId) throw new LeaveAccessError();
+  } else {
+    throw new LeaveAccessError();
   }
+
   return getDb()
     .select({
       id: schema.leaveBalances.id,
@@ -430,6 +443,7 @@ export async function decideLeave(
         id: schema.employees.id,
         managerId: schema.employees.managerId,
         workEmail: schema.employees.workEmail,
+        userId: schema.employees.userId,
         firstName: schema.employees.firstName,
         lastName: schema.employees.lastName,
       })
@@ -439,6 +453,21 @@ export async function decideLeave(
     if (!emp) throw new LeaveNotFoundError();
 
     await assertCanDecide(tx, { id: actor.id, role: actor.role as Role }, emp);
+
+    let notifyEmail = emp.workEmail?.trim() || null;
+    if (!notifyEmail && emp.userId) {
+      const [linked] = await tx
+        .select({ email: schema.users.email })
+        .from(schema.users)
+        .where(eq(schema.users.id, emp.userId))
+        .limit(1);
+      notifyEmail = linked?.email?.trim() || null;
+    }
+    if (!notifyEmail) {
+      throw new LeaveValidationError(
+        "Employee has no work email or linked login email; update the employee record before deciding leave",
+      );
+    }
 
     if (decision === "approved") {
       const [company] = await tx
@@ -500,28 +529,26 @@ export async function decideLeave(
 
     return {
       request: updated,
-      email: emp.workEmail,
+      email: notifyEmail,
       name: `${emp.firstName} ${emp.lastName}`.trim(),
     };
   });
 
-  if (result.email) {
-    await sendMail({
-      to: result.email,
-      subject: `Leave request ${decision}`,
-      text: [
-        `Dear ${result.name},`,
-        "",
-        `Your leave request (${result.request.fromDate} to ${result.request.toDate}, ${result.request.days} day(s)) has been ${decision}.`,
-        result.request.reason ? `Reason on file: ${result.request.reason}` : "",
-        "",
-        "Regards,",
-        "HR",
-      ]
-        .filter((l) => l !== undefined)
-        .join("\n"),
-    });
-  }
+  await sendMail({
+    to: result.email,
+    subject: `Leave request ${decision}`,
+    text: [
+      `Dear ${result.name},`,
+      "",
+      `Your leave request (${result.request.fromDate} to ${result.request.toDate}, ${result.request.days} day(s)) has been ${decision}.`,
+      result.request.reason ? `Reason on file: ${result.request.reason}` : "",
+      "",
+      "Regards,",
+      "HR",
+    ]
+      .filter((l) => l !== undefined)
+      .join("\n"),
+  });
 
   return result.request;
 }
