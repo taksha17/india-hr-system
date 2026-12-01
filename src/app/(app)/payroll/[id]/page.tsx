@@ -40,7 +40,12 @@ export default async function PayrollRunPage({
   const company = await getCompany();
   const verified = !!company?.rulesVerifiedAt;
   const lines = run.lines ?? [];
-  const empIds = [...new Set(lines.map((l) => l.employeeId))];
+  const empIds = [
+    ...new Set([
+      ...lines.map((l) => l.employeeId),
+      ...(run.targetEmployeeId ? [run.targetEmployeeId] : []),
+    ]),
+  ];
   const employees =
     empIds.length === 0
       ? []
@@ -66,8 +71,32 @@ export default async function PayrollRunPage({
       </p>
       <h1>
         Payroll {run.yearMonth}{" "}
-        <span className="muted">({run.status})</span>
+        <span className="muted">
+          ({run.status}
+          {run.kind === "full_and_final"
+            ? " · full & final"
+            : run.kind === "adjustment"
+              ? " · adjustment"
+              : ""}
+          )
+        </span>
       </h1>
+      {run.kind === "full_and_final" && run.targetEmployeeId && (
+        <p className="muted">
+          Full &amp; final for{" "}
+          <Link href={`/employees/${run.targetEmployeeId}`}>
+            {empLabel.get(run.targetEmployeeId) ?? run.targetEmployeeId.slice(0, 8)}
+          </Link>
+          {run.ffInputs &&
+            (run.ffInputs.noticePay != null || run.ffInputs.leaveEncashment != null) && (
+              <>
+                {" "}
+                — notice ₹{run.ffInputs.noticePay ?? 0}, leave encashment ₹
+                {run.ffInputs.leaveEncashment ?? 0}
+              </>
+            )}
+        </p>
+      )}
       {run.sourceRunId && (
         <p className="muted">
           Adjustment of <Link href={`/payroll/${run.sourceRunId}`}>{run.sourceRunId.slice(0, 8)}…</Link>

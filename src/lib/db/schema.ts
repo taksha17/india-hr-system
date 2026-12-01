@@ -520,9 +520,23 @@ export const attendanceMonths = pgTable("attendance_months", {
 
 export const payrollRunStatusEnum = pgEnum("payroll_run_status", ["draft", "locked"]);
 
+export const payrollRunKindEnum = pgEnum("payroll_run_kind", [
+  "monthly",
+  "full_and_final",
+  "adjustment",
+]);
+
+/** Notice / leave encashment (and optional gratuity wage) for an F&F run. */
+export type PayrollFfInputs = {
+  noticePay?: number;
+  leaveEncashment?: number;
+  gratuityWage?: number;
+};
+
 /**
- * Monthly (or adjustment) payroll run. Locked rows are immutable; corrections
- * use a new draft linked via `source_run_id`. At most one open draft per month.
+ * Payroll run. Locked rows are immutable; corrections use a new draft linked via
+ * `source_run_id`. At most one open draft per `(yearMonth, kind)` — so a monthly
+ * draft and a full-and-final draft may coexist for the same calendar month.
  */
 export const payrollRuns = pgTable(
   "payroll_runs",
@@ -531,6 +545,17 @@ export const payrollRuns = pgTable(
     /** Calendar month as YYYY-MM. */
     yearMonth: text("year_month").notNull(),
     status: payrollRunStatusEnum("status").notNull().default("draft"),
+    kind: payrollRunKindEnum("kind").notNull().default("monthly"),
+    /** Target employee for full-and-final runs; null for monthly/adjustment. */
+    targetEmployeeId: uuid("target_employee_id").references(() => employees.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * F&F settlement inputs (`noticePay`, `leaveEncashment`, optional `gratuityWage`).
+     * Stored on the run so calculate can call `computeFullAndFinal` without a
+     * separate table. Null for non-F&F kinds.
+     */
+    ffInputs: jsonb("ff_inputs").$type<PayrollFfInputs | null>(),
     /** Locked source run this adjustment was cloned from; null for primary drafts. */
     sourceRunId: uuid("source_run_id").references((): AnyPgColumn => payrollRuns.id, {
       onDelete: "set null",
@@ -544,7 +569,7 @@ export const payrollRuns = pgTable(
   (t) => [
     index("payroll_runs_year_month_idx").on(t.yearMonth),
     uniqueIndex("payroll_runs_one_open_draft_uq")
-      .on(t.yearMonth)
+      .on(t.yearMonth, t.kind)
       .where(sql`${t.status} = 'draft'`),
   ],
 );

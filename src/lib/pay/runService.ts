@@ -1,13 +1,21 @@
 import path from "node:path";
-import { and, asc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { computePayslip, loadRules, type Component, type PayslipLine } from "@india-hr/payroll-engine";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  computeFullAndFinal,
+  computePayslip,
+  loadRules,
+  type Component,
+  type PayslipLine,
+} from "@india-hr/payroll-engine";
 import { writeAudit } from "@/lib/audit";
 import { can, type Role } from "@/lib/auth/rbac";
 import { getMonthStatus, payableDays } from "@/lib/time/attendance/service";
 import { getDb, schema, type DbClient } from "@/lib/db/client";
+import type { PayrollFfInputs } from "@/lib/db/schema";
 import { decryptField } from "@/lib/vault";
 import { getTaxDeclarationForPayroll } from "@/lib/ess/taxDeclaration";
 import { generateExports } from "./exports";
+import { financialYearLabel, monthsInFinancialYear } from "./pdfForm16";
 
 export type Actor = { id: string; role: Role };
 
@@ -69,10 +77,16 @@ export type PayrollLineDto = {
   exclusionReason: string | null;
 };
 
+export type PayrollRunKind = "monthly" | "full_and_final" | "adjustment";
+
 export type PayrollRunDto = {
   id: string;
   yearMonth: string;
   status: "draft" | "locked";
+  kind: PayrollRunKind;
+  targetEmployeeId: string | null;
+  /** F&F inputs stored on the run; null for non-F&F kinds. */
+  ffInputs: PayrollFfInputs | null;
   sourceRunId: string | null;
   lockedAt: Date | null;
   lockedBy: string | null;
@@ -80,6 +94,14 @@ export type PayrollRunDto = {
   createdAt: Date;
   updatedAt: Date;
   lines?: PayrollLineDto[];
+};
+
+export type CreateFullAndFinalInput = {
+  yearMonth: string;
+  employeeId: string;
+  noticePay?: number;
+  leaveEncashment?: number;
+  gratuityWage?: number;
 };
 
 function assertYearMonth(yearMonth: string): string {
@@ -128,6 +150,9 @@ function toRunDto(row: typeof schema.payrollRuns.$inferSelect): PayrollRunDto {
     id: row.id,
     yearMonth: row.yearMonth,
     status: row.status,
+    kind: row.kind,
+    targetEmployeeId: row.targetEmployeeId,
+    ffInputs: (row.ffInputs ?? null) as PayrollFfInputs | null,
     sourceRunId: row.sourceRunId,
     lockedAt: row.lockedAt,
     lockedBy: row.lockedBy,
@@ -135,6 +160,51 @@ function toRunDto(row: typeof schema.payrollRuns.$inferSelect): PayrollRunDto {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+function tdsFromLines(lines: PayslipLine[]): number {
+  return lines
+    .filter((l) => l.code === "TDS")
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+}
+
+/**
+ * Sum TDS deduction amounts from **locked** payroll lines for `employeeId` in
+ * FY months strictly before `yearMonth`. Draft runs are ignored; excluded lines
+ * are skipped.
+ */
+export async function sumYtdTds(
+  employeeId: string,
+  yearMonth: string,
+  fyStartMonth: number,
+  client: DbClient = getDb(),
+): Promise<number> {
+  assertYearMonth(yearMonth);
+  const fyLabel = financialYearLabel(yearMonth, fyStartMonth);
+  const priorMonths = monthsInFinancialYear(fyLabel, fyStartMonth).filter((m) => m < yearMonth);
+  if (priorMonths.length === 0) return 0;
+
+  const rows = await client
+    .select({
+      linesJson: schema.payrollLines.linesJson,
+      excluded: schema.payrollLines.excluded,
+    })
+    .from(schema.payrollLines)
+    .innerJoin(schema.payrollRuns, eq(schema.payrollLines.runId, schema.payrollRuns.id))
+    .where(
+      and(
+        eq(schema.payrollLines.employeeId, employeeId),
+        eq(schema.payrollRuns.status, "locked"),
+        inArray(schema.payrollRuns.yearMonth, priorMonths),
+      ),
+    );
+
+  let total = 0;
+  for (const row of rows) {
+    if (row.excluded) continue;
+    total += tdsFromLines((row.linesJson ?? []) as PayslipLine[]);
+  }
+  return Math.round(total * 100) / 100;
 }
 
 function toLineDto(row: typeof schema.payrollLines.$inferSelect): PayrollLineDto {
@@ -230,7 +300,7 @@ async function readPanPlain(
   }
 }
 
-/** Create an open draft for yearMonth. Fails if one already exists. */
+/** Create an open monthly draft for yearMonth. Fails if a monthly draft already exists. */
 export async function createDraft(yearMonth: string, actor: Actor): Promise<PayrollRunDto> {
   await assertDraftAction(actor);
   assertYearMonth(yearMonth);
@@ -239,7 +309,13 @@ export async function createDraft(yearMonth: string, actor: Actor): Promise<Payr
   const [existing] = await db
     .select()
     .from(schema.payrollRuns)
-    .where(and(eq(schema.payrollRuns.yearMonth, yearMonth), eq(schema.payrollRuns.status, "draft")))
+    .where(
+      and(
+        eq(schema.payrollRuns.yearMonth, yearMonth),
+        eq(schema.payrollRuns.status, "draft"),
+        eq(schema.payrollRuns.kind, "monthly"),
+      ),
+    )
     .limit(1);
   if (existing) {
     throw new PayrollConflictError(`An open draft already exists for ${yearMonth}`);
@@ -250,6 +326,7 @@ export async function createDraft(yearMonth: string, actor: Actor): Promise<Payr
     .values({
       yearMonth,
       status: "draft",
+      kind: "monthly",
       createdBy: actor.id,
     })
     .returning();
@@ -259,7 +336,86 @@ export async function createDraft(yearMonth: string, actor: Actor): Promise<Payr
     action: "payroll:create_draft",
     entityType: "payroll_run",
     entityId: row!.id,
-    after: { yearMonth, status: "draft" },
+    after: { yearMonth, status: "draft", kind: "monthly" },
+  });
+
+  return toRunDto(row!);
+}
+
+/**
+ * Create a full-and-final draft for one employee in `yearMonth`.
+ * Coexists with a monthly draft for the same month (unique index is yearMonth+kind).
+ * F&F inputs are stored on `payroll_runs.ff_inputs` for calculate.
+ */
+export async function createFullAndFinalDraft(
+  actor: Actor,
+  input: CreateFullAndFinalInput,
+): Promise<PayrollRunDto> {
+  await assertDraftAction(actor);
+  assertYearMonth(input.yearMonth);
+  if (!input.employeeId) {
+    throw new PayrollValidationError("employeeId is required");
+  }
+  for (const key of ["noticePay", "leaveEncashment", "gratuityWage"] as const) {
+    const v = input[key];
+    if (v !== undefined && (!Number.isFinite(v) || v < 0)) {
+      throw new PayrollValidationError(`${key} must be a non-negative number`);
+    }
+  }
+
+  const db = getDb();
+  const [emp] = await db
+    .select({ id: schema.employees.id })
+    .from(schema.employees)
+    .where(eq(schema.employees.id, input.employeeId))
+    .limit(1);
+  if (!emp) throw new PayrollNotFoundError("Employee not found");
+
+  const [existing] = await db
+    .select()
+    .from(schema.payrollRuns)
+    .where(
+      and(
+        eq(schema.payrollRuns.yearMonth, input.yearMonth),
+        eq(schema.payrollRuns.status, "draft"),
+        eq(schema.payrollRuns.kind, "full_and_final"),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    throw new PayrollConflictError(
+      `An open full-and-final draft already exists for ${input.yearMonth}`,
+    );
+  }
+
+  const ffInputs: PayrollFfInputs = {};
+  if (input.noticePay !== undefined) ffInputs.noticePay = input.noticePay;
+  if (input.leaveEncashment !== undefined) ffInputs.leaveEncashment = input.leaveEncashment;
+  if (input.gratuityWage !== undefined) ffInputs.gratuityWage = input.gratuityWage;
+
+  const [row] = await db
+    .insert(schema.payrollRuns)
+    .values({
+      yearMonth: input.yearMonth,
+      status: "draft",
+      kind: "full_and_final",
+      targetEmployeeId: input.employeeId,
+      ffInputs: Object.keys(ffInputs).length > 0 ? ffInputs : {},
+      createdBy: actor.id,
+    })
+    .returning();
+
+  await writeAudit({
+    actorId: actor.id,
+    action: "payroll:create_full_and_final_draft",
+    entityType: "payroll_run",
+    entityId: row!.id,
+    after: {
+      yearMonth: input.yearMonth,
+      kind: "full_and_final",
+      targetEmployeeId: input.employeeId,
+      ffInputs,
+    },
   });
 
   return toRunDto(row!);
@@ -284,17 +440,37 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
     );
   }
 
+  if (run.kind === "full_and_final" && !run.targetEmployeeId) {
+    throw new PayrollValidationError("Full-and-final run is missing targetEmployeeId");
+  }
+
+  const [company] = await db
+    .select({ financialYearStartMonth: schema.companies.financialYearStartMonth })
+    .from(schema.companies)
+    .limit(1);
+  const fyStartMonth = company?.financialYearStartMonth ?? 4;
+
   const monthEnd = `${run.yearMonth}-${String(daysInMonth(run.yearMonth)).padStart(2, "0")}`;
+  const employeeWhere =
+    run.kind === "full_and_final" && run.targetEmployeeId
+      ? and(
+          eq(schema.employees.id, run.targetEmployeeId),
+          lte(schema.employees.joinDate, monthEnd),
+        )
+      : and(
+          lte(schema.employees.joinDate, monthEnd),
+          or(isNull(schema.employees.exitDate), gte(schema.employees.exitDate, `${run.yearMonth}-01`)),
+        );
+
   const employees = await db
     .select()
     .from(schema.employees)
-    .where(
-      and(
-        lte(schema.employees.joinDate, monthEnd),
-        or(isNull(schema.employees.exitDate), gte(schema.employees.exitDate, `${run.yearMonth}-01`)),
-      ),
-    )
+    .where(employeeWhere)
     .orderBy(asc(schema.employees.employeeCode));
+
+  if (run.kind === "full_and_final" && employees.length === 0) {
+    throw new PayrollValidationError("Full-and-final target employee not found for this month");
+  }
 
   const structures = await db.select().from(schema.salaryStructures);
   const components = await db.select().from(schema.salaryComponents);
@@ -306,6 +482,7 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
   }
 
   const workingDays = daysInMonth(run.yearMonth);
+  const ffInputs = (run.ffInputs ?? {}) as PayrollFfInputs;
   type PendingLine = {
     runId: string;
     employeeId: string;
@@ -347,28 +524,38 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
       const rules = loadRules(rulesDir(), run.yearMonth, emp.workState);
       blockers.push(...rules.blockers);
       const taxDeclaration = await getTaxDeclarationForPayroll(emp.id, run.yearMonth);
-      const result = computePayslip(
-        {
-          employee: {
-            workState: emp.workState,
-            joinDate: emp.joinDate,
-            exitDate: emp.exitDate ?? undefined,
-          },
-          yearMonth: run.yearMonth,
-          payableDays: payable.days,
-          monthWorkingDays: workingDays,
-          structure: toEngineComponents(
-            comps.map((c) => ({
-              code: c.code,
-              amount: String(c.amount),
-              kind: c.kind,
-            })),
-          ),
-          taxDeclaration,
-          ytdTds: 0,
+      const ytdTds = await sumYtdTds(emp.id, run.yearMonth, fyStartMonth, db);
+      const payslipInput = {
+        employee: {
+          workState: emp.workState,
+          joinDate: emp.joinDate,
+          exitDate: emp.exitDate ?? undefined,
         },
-        rules,
-      );
+        yearMonth: run.yearMonth,
+        payableDays: payable.days,
+        monthWorkingDays: workingDays,
+        structure: toEngineComponents(
+          comps.map((c) => ({
+            code: c.code,
+            amount: String(c.amount),
+            kind: c.kind,
+          })),
+        ),
+        taxDeclaration,
+        ytdTds,
+      };
+      const result =
+        run.kind === "full_and_final"
+          ? computeFullAndFinal(
+              {
+                ...payslipInput,
+                noticePay: ffInputs.noticePay,
+                leaveEncashment: ffInputs.leaveEncashment,
+                gratuityWage: ffInputs.gratuityWage,
+              },
+              rules,
+            )
+          : computePayslip(payslipInput, rules);
       linesJson = result.lines;
       ruleSnapshots = result.ruleSnapshots;
       netPay = result.netPay;
@@ -405,7 +592,7 @@ export async function calculate(runId: string, actor: Actor): Promise<PayrollRun
         action: "payroll:calculate",
         entityType: "payroll_run",
         entityId: runId,
-        after: { employeeCount: employees.length },
+        after: { employeeCount: employees.length, kind: run.kind },
       },
       tx,
     );
@@ -501,7 +688,7 @@ export async function lock(runId: string, actor: Actor): Promise<PayrollRunDto> 
   return locked;
 }
 
-/** New draft linked to a locked source; never mutates the locked rows. */
+/** New adjustment draft linked to a locked source; never mutates the locked rows. */
 export async function createAdjustment(sourceRunId: string, actor: Actor): Promise<PayrollRunDto> {
   await assertDraftAction(actor);
   const db = getDb();
@@ -514,11 +701,17 @@ export async function createAdjustment(sourceRunId: string, actor: Actor): Promi
     .select()
     .from(schema.payrollRuns)
     .where(
-      and(eq(schema.payrollRuns.yearMonth, source.yearMonth), eq(schema.payrollRuns.status, "draft")),
+      and(
+        eq(schema.payrollRuns.yearMonth, source.yearMonth),
+        eq(schema.payrollRuns.status, "draft"),
+        eq(schema.payrollRuns.kind, "adjustment"),
+      ),
     )
     .limit(1);
   if (existing) {
-    throw new PayrollConflictError(`An open draft already exists for ${source.yearMonth}`);
+    throw new PayrollConflictError(
+      `An open adjustment draft already exists for ${source.yearMonth}`,
+    );
   }
 
   const [row] = await db
@@ -526,6 +719,7 @@ export async function createAdjustment(sourceRunId: string, actor: Actor): Promi
     .values({
       yearMonth: source.yearMonth,
       status: "draft",
+      kind: "adjustment",
       sourceRunId: source.id,
       createdBy: actor.id,
     })
@@ -536,7 +730,7 @@ export async function createAdjustment(sourceRunId: string, actor: Actor): Promi
     action: "payroll:create_adjustment",
     entityType: "payroll_run",
     entityId: row!.id,
-    after: { yearMonth: source.yearMonth, sourceRunId: source.id },
+    after: { yearMonth: source.yearMonth, sourceRunId: source.id, kind: "adjustment" },
   });
 
   return toRunDto(row!);

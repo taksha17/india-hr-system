@@ -47,6 +47,95 @@ export function CreateDraftForm() {
   );
 }
 
+export type FfEmployeeOption = {
+  id: string;
+  label: string;
+};
+
+export function CreateFullAndFinalForm({
+  employees,
+  defaultEmployeeId,
+  defaultYearMonth,
+}: {
+  employees: FfEmployeeOption[];
+  defaultEmployeeId?: string;
+  defaultYearMonth?: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    const fd = new FormData(e.currentTarget);
+    const yearMonth = String(fd.get("yearMonth") || "");
+    const employeeId = String(fd.get("employeeId") || "");
+    const noticeRaw = String(fd.get("noticePay") || "").trim();
+    const leaveRaw = String(fd.get("leaveEncashment") || "").trim();
+    const body: Record<string, unknown> = { yearMonth, employeeId };
+    if (noticeRaw !== "") body.noticePay = Number(noticeRaw);
+    if (leaveRaw !== "") body.leaveEncashment = Number(leaveRaw);
+    try {
+      const res = await fetch("/api/payroll/runs/full-and-final", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Could not create full & final draft");
+      window.location.href = `/payroll/${data.run.id}`;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create full & final draft");
+      setBusy(false);
+    }
+  }
+
+  const now = new Date();
+  const defaultYm =
+    defaultYearMonth ??
+    `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+
+  if (employees.length === 0) {
+    return <p className="muted">Add an employee before creating a full &amp; final run.</p>;
+  }
+
+  return (
+    <form className="form stack" onSubmit={onSubmit}>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <label>
+        Month
+        <input name="yearMonth" type="month" required defaultValue={defaultYm} />
+      </label>
+      <label>
+        Employee
+        <select name="employeeId" required defaultValue={defaultEmployeeId ?? employees[0]?.id}>
+          {employees.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Notice pay (₹)
+        <input name="noticePay" type="number" min={0} step="0.01" placeholder="optional" />
+      </label>
+      <label>
+        Leave encashment (₹)
+        <input name="leaveEncashment" type="number" min={0} step="0.01" placeholder="optional" />
+      </label>
+      <button type="submit" disabled={busy}>
+        {busy ? "Creating…" : "Create full & final"}
+      </button>
+    </form>
+  );
+}
+
 export function MarkRulesVerifiedButton() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

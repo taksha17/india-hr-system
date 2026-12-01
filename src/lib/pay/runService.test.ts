@@ -78,6 +78,9 @@ function draftRun(overrides: Record<string, unknown> = {}) {
     id: RUN,
     yearMonth: "2026-06",
     status: "draft",
+    kind: "monthly",
+    targetEmployeeId: null,
+    ffInputs: null,
     sourceRunId: null,
     lockedAt: null,
     lockedBy: null,
@@ -208,6 +211,7 @@ describe("calculate — transactional line replace", () => {
   it("replaces lines inside a DB transaction", async () => {
     dbState.results = [
       [draftRun()], // loadRun
+      [{ financialYearStartMonth: 4 }], // company FY
       [], // employees
       [], // structures
       [], // components
@@ -238,16 +242,18 @@ describe("createAdjustment", () => {
       id: RUN2,
       sourceRunId: RUN,
       status: "draft",
+      kind: "adjustment",
     });
     dbState.results = [
       [source], // load source
-      [], // no open draft for month
+      [], // no open adjustment draft for month
       [adj], // insert returning
     ];
 
     const out = await createAdjustment(RUN, HR);
     expect(out.id).toBe(RUN2);
     expect(out.status).toBe("draft");
+    expect(out.kind).toBe("adjustment");
     expect(out.sourceRunId).toBe(RUN);
     expect(out.yearMonth).toBe("2026-06");
 

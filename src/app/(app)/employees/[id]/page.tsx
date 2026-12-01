@@ -10,6 +10,7 @@ import {
   type EmployeePublic,
 } from "@/lib/employees/service";
 import { isUuid } from "@/lib/employees/http";
+import { CreateFullAndFinalForm } from "@/app/(app)/payroll/payroll-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,10 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   }
   if (!employee) notFound();
   const documents = can(actor.role, "employees:manage") ? await listDocuments(id, actor) : [];
+  const canFf = can(actor.role, "payroll:draft");
+  const ffYearMonth = employee.exitDate
+    ? employee.exitDate.slice(0, 7)
+    : undefined;
 
   return (
     <section>
@@ -51,6 +56,25 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         <dt>Exit date</dt><dd>{employee.exitDate ?? "—"}</dd>
         <dt>Work email</dt><dd>{employee.workEmail ?? "—"}</dd>
       </dl>
+
+      {canFf && employee.exitDate && (
+        <div className="stack">
+          <h2>Full &amp; final settlement</h2>
+          <p className="muted">
+            Exit date is set. Create a full &amp; final payroll draft for the exit month.
+          </p>
+          <CreateFullAndFinalForm
+            employees={[
+              {
+                id: employee.id,
+                label: `${employee.employeeCode} — ${employee.firstName} ${employee.lastName}`,
+              },
+            ]}
+            defaultEmployeeId={employee.id}
+            defaultYearMonth={ffYearMonth}
+          />
+        </div>
+      )}
 
       {full && (
         <>

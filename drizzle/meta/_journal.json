@@ -78,6 +78,13 @@
       "when": 1796107109975,
       "tag": "0010_user_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796107395323,
+      "tag": "0011_payroll_run_kind",
+      "breakpoints": true
     }
   ]
 }
