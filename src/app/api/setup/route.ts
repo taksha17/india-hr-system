@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db/client";
+import { isSingletonViolation } from "@/lib/db/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +53,12 @@ export async function POST(request: Request): Promise<Response> {
         .returning({ id: schema.users.id });
       return owner.id;
     });
-  } catch {
-    return Response.json({ error: "Setup already completed" }, { status: 409 });
+  } catch (err) {
+    if (isSingletonViolation(err)) {
+      return Response.json({ error: "Setup already completed" }, { status: 409 });
+    }
+    console.error("setup failed", err);
+    return Response.json({ error: "Setup failed. Check server logs." }, { status: 500 });
   }
 
   await setSessionCookie(await createSession(ownerId));

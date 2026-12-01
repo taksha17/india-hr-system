@@ -19,6 +19,14 @@ describe("rbac.can", () => {
     }
   });
 
+  it("manager keeps own payslip but cannot see others' salary, vault or lock payroll", () => {
+    expect(can("manager", "payslip:read_own")).toBe(true);
+    expect(can("manager", "vault:read")).toBe(false);
+    expect(can("manager", "salary:read")).toBe(false);
+    expect(can("manager", "salary:write")).toBe(false);
+    expect(can("manager", "payroll:lock")).toBe(false);
+  });
+
   it("manager keeps team workflows", () => {
     expect(can("manager", "leave:approve")).toBe(true);
     expect(can("manager", "attendance:read_team")).toBe(true);
