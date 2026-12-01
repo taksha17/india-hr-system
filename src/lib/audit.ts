@@ -1,4 +1,4 @@
-import { getDb, schema } from "@/lib/db/client";
+import { getDb, schema, type DbClient } from "@/lib/db/client";
 import { VAULT_FIELDS } from "@/lib/vault-fields";
 
 export const REDACTED = "[REDACTED]";
@@ -31,8 +31,12 @@ export type AuditInput = {
   after?: unknown;
 };
 
-export async function writeAudit(input: AuditInput): Promise<void> {
-  await getDb()
+/**
+ * Pass `client` (a transaction handle) when the audited change is written in a
+ * transaction, so the audit row commits or rolls back together with it.
+ */
+export async function writeAudit(input: AuditInput, client: DbClient = getDb()): Promise<void> {
+  await client
     .insert(schema.auditEvents)
     .values({
       actorId: input.actorId,

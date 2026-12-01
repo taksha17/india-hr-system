@@ -35,6 +35,14 @@ describe("writeAudit", () => {
     });
   });
 
+  it("writes through a provided transaction client instead of the shared db", async () => {
+    const txRows: Record<string, unknown>[] = [];
+    const tx = { insert: () => ({ values: async (v: Record<string, unknown>) => void txRows.push(v) }) };
+    await writeAudit(base, tx as never);
+    expect(txRows).toHaveLength(1);
+    expect(inserted.values).toHaveLength(0);
+  });
+
   it("stores null for omitted before/after", async () => {
     await writeAudit(base);
     expect(inserted.values[0]).toMatchObject({ before: null, after: null });
