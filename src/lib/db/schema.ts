@@ -355,6 +355,81 @@ export const onboardingTasks = pgTable(
   (t) => [index("onboarding_tasks_employee_idx").on(t.employeeId)],
 );
 
+export const leaveRequestStatusEnum = pgEnum("leave_request_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+/** Company leave type (CL/SL/EL etc.). HR/owner manage via leave:manage_policies. */
+export const leavePolicies = pgTable(
+  "leave_policies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    /** Default annual entitlement in days. */
+    daysPerYear: numeric("days_per_year", { precision: 6, scale: 2 }).notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [check("leave_policies_days_nonneg", sql`${t.daysPerYear} >= 0`)],
+);
+
+/**
+ * Per-employee remaining days for a policy in a leave year.
+ * `leave_year` is the calendar year of the leave-year start (e.g. Apr 2026 → 2026).
+ */
+export const leaveBalances = pgTable(
+  "leave_balances",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id")
+      .notNull()
+      .references(() => leavePolicies.id, { onDelete: "restrict" }),
+    leaveYear: integer("leave_year").notNull(),
+    daysRemaining: numeric("days_remaining", { precision: 6, scale: 2 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("leave_balances_emp_policy_year_uq").on(t.employeeId, t.policyId, t.leaveYear),
+    index("leave_balances_employee_idx").on(t.employeeId),
+    check("leave_balances_days_nonneg", sql`${t.daysRemaining} >= 0`),
+  ],
+);
+
+/** Leave request + approval trail. Balance is decremented only on approve. */
+export const leaveRequests = pgTable(
+  "leave_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id")
+      .notNull()
+      .references(() => leavePolicies.id, { onDelete: "restrict" }),
+    fromDate: date("from_date", { mode: "string" }).notNull(),
+    toDate: date("to_date", { mode: "string" }).notNull(),
+    /** Inclusive calendar days between from and to. */
+    days: numeric("days", { precision: 6, scale: 2 }).notNull(),
+    reason: text("reason").notNull(),
+    status: leaveRequestStatusEnum("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("leave_requests_employee_idx").on(t.employeeId),
+    index("leave_requests_status_idx").on(t.status),
+    check("leave_requests_range", sql`${t.toDate} >= ${t.fromDate}`),
+    check("leave_requests_days_pos", sql`${t.days} > 0`),
+  ],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
@@ -369,3 +444,6 @@ export type Application = typeof applications.$inferSelect;
 export type Interview = typeof interviews.$inferSelect;
 export type Offer = typeof offers.$inferSelect;
 export type OnboardingTask = typeof onboardingTasks.$inferSelect;
+export type LeavePolicy = typeof leavePolicies.$inferSelect;
+export type LeaveBalance = typeof leaveBalances.$inferSelect;
+export type LeaveRequest = typeof leaveRequests.$inferSelect;
