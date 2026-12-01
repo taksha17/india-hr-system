@@ -11,13 +11,13 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: Request, ctx: IdContext): Promise<Response> {
   try {
-    await requireAction("payroll:filings");
+    const user = await requireAction("payroll:filings");
     const { id } = await ctx.params;
     // Accept optional JSON body for forward-compat; email follows marker rule.
     if (request.headers.get("content-type")?.includes("application/json")) {
       await readJson(request).catch(() => ({}));
     }
-    await generateExports(id);
+    await generateExports(id, { actorId: user.id });
     return Response.json({ ok: true, runId: id });
   } catch (err) {
     return errorResponse(err, "regenerate payroll exports");

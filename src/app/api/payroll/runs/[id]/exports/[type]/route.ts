@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { writeAudit } from "@/lib/audit";
 import { requireAction } from "@/lib/auth/guard";
 import { getDb, schema } from "@/lib/db/client";
 import {
@@ -35,7 +36,7 @@ function isRunExportType(t: string): t is RunExportType {
  */
 export async function GET(request: Request, ctx: Ctx): Promise<Response> {
   try {
-    await requireAction("payroll:filings");
+    const user = await requireAction("payroll:filings");
     const { id: runId, type: rawType } = await ctx.params;
 
     if (rawType === "form16") {
@@ -83,6 +84,13 @@ export async function GET(request: Request, ctx: Ctx): Promise<Response> {
       } catch {
         throw new ExportNotFoundError(`payslip for ${employeeCode} not found`);
       }
+      await writeAudit({
+        actorId: user.id,
+        action: "payroll:export_download",
+        entityType: "payroll_run",
+        entityId: runId,
+        after: { type, employeeCode },
+      });
       return new Response(new Uint8Array(buf), {
         headers: {
           "Content-Type": "application/pdf",
@@ -111,6 +119,13 @@ export async function GET(request: Request, ctx: Ctx): Promise<Response> {
     }
     const filename = path.basename(rel);
     const ext = path.extname(filename);
+    await writeAudit({
+      actorId: user.id,
+      action: "payroll:export_download",
+      entityType: "payroll_run",
+      entityId: runId,
+      after: { type, filename },
+    });
     return new Response(new Uint8Array(buf), {
       headers: {
         "Content-Type": MIME[ext] ?? "application/octet-stream",

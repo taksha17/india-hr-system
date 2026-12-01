@@ -84,4 +84,33 @@ describe("missing and unverified PT rules", () => {
     const loaded = loadRules(tmp, "2024-05", "KA");
     expect(loaded.blockers).not.toContain("unverified rules for KA");
   });
+
+  it("throws when a required numeric field is non-finite", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pf-nan-"));
+    tempDirs.push(tmp);
+    fs.mkdirSync(path.join(tmp, "pf"), { recursive: true });
+    fs.mkdirSync(path.join(tmp, "esi"), { recursive: true });
+    // Copy ESI so PF is the failing file
+    for (const f of fs.readdirSync(path.join(repoRules, "esi"))) {
+      fs.copyFileSync(
+        path.join(repoRules, "esi", f),
+        path.join(tmp, "esi", f),
+      );
+    }
+    fs.writeFileSync(
+      path.join(tmp, "pf", "bad.yaml"),
+      [
+        "jurisdiction: in-national",
+        'effectiveFrom: "2024-04-01"',
+        'sourceUrl: "https://example.local/pf"',
+        "verifiedOn: null",
+        "wageCeiling: not-a-number",
+        "employeeRate: 0.12",
+        "employerRate: 0.12",
+        "",
+      ].join("\n"),
+    );
+
+    expect(() => loadRules(tmp, "2024-05", "KA")).toThrow(/invalid rule file/i);
+  });
 });

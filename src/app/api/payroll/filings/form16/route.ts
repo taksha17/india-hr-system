@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { writeAudit } from "@/lib/audit";
 import { requireAction } from "@/lib/auth/guard";
 import {
   ExportNotFoundError,
@@ -36,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
  */
 export async function GET(request: Request): Promise<Response> {
   try {
-    await requireAction("payroll:filings");
+    const user = await requireAction("payroll:filings");
     const url = new URL(request.url);
     const fy = url.searchParams.get("fy")?.trim() ?? "";
     if (!fy) throw new ExportValidationError("fy query param required (e.g. 2026-27)");
@@ -64,6 +65,13 @@ export async function GET(request: Request): Promise<Response> {
     } catch {
       throw new ExportNotFoundError(`Form 16 for ${employeeCode} in FY ${fy} not found`);
     }
+    await writeAudit({
+      actorId: user.id,
+      action: "payroll:export_download",
+      entityType: "filing",
+      entityId: fy,
+      after: { type: "form16", employeeCode, fy },
+    });
     return new Response(new Uint8Array(buf), {
       headers: {
         "Content-Type": "application/pdf",

@@ -42,7 +42,8 @@ vi.mock("@/lib/vault", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/vault")>()),
   readVault: readVaultMock,
 }));
-vi.mock("@/lib/audit", () => ({ writeAudit: vi.fn(async () => {}), REDACTED: "[REDACTED]" }));
+const writeAuditMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/lib/audit", () => ({ writeAudit: writeAuditMock, REDACTED: "[REDACTED]" }));
 
 import {
   ExportBankDetailsError,
@@ -160,6 +161,7 @@ beforeEach(async () => {
   dbState.calls = [];
   dbState.lines = [];
   sendMailMock.mockReset();
+  writeAuditMock.mockReset();
   readVaultMock.mockReset();
   readVaultMock.mockImplementation(async () => ({
     aadhaar: null,
@@ -221,6 +223,14 @@ describe("generateExports", () => {
     expect(f24).toContain("161.50");
 
     expect(readVaultMock).toHaveBeenCalledWith(EMP, HR);
+    expect(writeAuditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: HR,
+        action: "payroll:export",
+        entityType: "payroll_run",
+        entityId: RUN,
+      }),
+    );
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "ada@example.com",

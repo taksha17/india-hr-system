@@ -2,6 +2,7 @@ import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import type { PayslipLine } from "@india-hr/payroll-engine";
+import { writeAudit } from "@/lib/audit";
 import { sendMail } from "@/lib/email";
 import { getDb, schema } from "@/lib/db/client";
 import { readVault } from "@/lib/vault";
@@ -33,6 +34,8 @@ export type GenerateExportsOptions = {
    * marker (see `generateExports`). Kept for lock/regen API compatibility.
    */
   notify?: boolean;
+  /** Actor for audit + vault reads; falls back to `run.lockedBy`. */
+  actorId?: string;
 };
 
 export class ExportDraftError extends Error {
@@ -225,7 +228,7 @@ export async function generateExports(
   const [company] = await db.select().from(schema.companies).limit(1);
   const companyName = company?.legalName ?? "Company";
   const fyStart = company?.financialYearStartMonth ?? 4;
-  const actorId = run.lockedBy;
+  const actorId = _opts.actorId ?? run.lockedBy ?? run.createdBy;
 
   const outDir = exportDirForRun(runId);
   await mkdir(path.join(outDir, "payslips"), { recursive: true });
@@ -456,6 +459,20 @@ export async function generateExports(
     }
     await writeText(marker, new Date().toISOString() + "\n");
   }
+
+  if (actorId) {
+    await writeAudit({
+      actorId,
+      action: "payroll:export",
+      entityType: "payroll_run",
+      entityId: runId,
+      after: {
+        yearMonth: run.yearMonth,
+        types: [...RUN_EXPORT_TYPES],
+        includedCount: included.length,
+      },
+    });
+  }
 }
 
 /**
@@ -554,5 +571,14 @@ export async function generateForm16ForFy(fyLabel: string, actorId: string): Pro
   }
 
   codes.sort();
+
+  await writeAudit({
+    actorId,
+    action: "payroll:export_form16",
+    entityType: "filing",
+    entityId: fyLabel,
+    after: { fyLabel, employeeCodes: codes },
+  });
+
   return { fyLabel, employeeCodes: codes };
 }

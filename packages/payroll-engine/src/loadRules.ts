@@ -86,31 +86,46 @@ function toMeta(raw: RawRuleFile): RuleMeta {
   };
 }
 
+/** Coerce YAML numerics; reject NaN/Infinity so bad edits fail at load time. */
+function finiteNumber(value: unknown, field: string): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    throw new Error(`invalid rule file: ${field} must be a finite number`);
+  }
+  return n;
+}
+
+/** Optional finite number; null/undefined stay null (open-ended slab). */
+function optionalFinite(value: unknown, field: string): number | null {
+  if (value === undefined || value === null) return null;
+  return finiteNumber(value, field);
+}
+
 function toPf(raw: RawRuleFile): PfRule {
   return {
     meta: toMeta(raw),
-    wageCeiling: Number(raw.wageCeiling),
-    employeeRate: Number(raw.employeeRate),
-    employerRate: Number(raw.employerRate),
+    wageCeiling: finiteNumber(raw.wageCeiling, "wageCeiling"),
+    employeeRate: finiteNumber(raw.employeeRate, "employeeRate"),
+    employerRate: finiteNumber(raw.employerRate, "employerRate"),
   };
 }
 
 function toEsi(raw: RawRuleFile): EsiRule {
   return {
     meta: toMeta(raw),
-    wageThreshold: Number(raw.wageThreshold),
-    employeeRate: Number(raw.employeeRate),
-    employerRate: Number(raw.employerRate),
+    wageThreshold: finiteNumber(raw.wageThreshold, "wageThreshold"),
+    employeeRate: finiteNumber(raw.employeeRate, "employeeRate"),
+    employerRate: finiteNumber(raw.employerRate, "employerRate"),
   };
 }
 
 function toPt(raw: RawRuleFile): PtRule {
   const slabsRaw = Array.isArray(raw.slabs) ? raw.slabs : [];
-  const slabs: PtSlab[] = slabsRaw.map((s) => {
+  const slabs: PtSlab[] = slabsRaw.map((s, i) => {
     const row = s as { upto?: number | null; amount?: number };
     return {
-      upto: row.upto === undefined || row.upto === null ? null : Number(row.upto),
-      amount: Number(row.amount ?? 0),
+      upto: optionalFinite(row.upto, `slabs[${i}].upto`),
+      amount: finiteNumber(row.amount ?? 0, `slabs[${i}].amount`),
     };
   });
   return {
@@ -121,23 +136,23 @@ function toPt(raw: RawRuleFile): PtRule {
 
 function toLwf(raw: RawRuleFile): LwfRule {
   const months = Array.isArray(raw.months)
-    ? (raw.months as number[]).map(Number)
+    ? (raw.months as unknown[]).map((m, i) => finiteNumber(m, `months[${i}]`))
     : [];
   return {
     meta: toMeta(raw),
-    employeeAmount: Number(raw.employeeAmount ?? 0),
-    employerAmount: Number(raw.employerAmount ?? 0),
+    employeeAmount: finiteNumber(raw.employeeAmount ?? 0, "employeeAmount"),
+    employerAmount: finiteNumber(raw.employerAmount ?? 0, "employerAmount"),
     months,
   };
 }
 
 function toTdsSlabs(raw: unknown): TdsSlab[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((s) => {
+  return raw.map((s, i) => {
     const row = s as { upto?: number | null; rate?: number };
     return {
-      upto: row.upto === undefined || row.upto === null ? null : Number(row.upto),
-      rate: Number(row.rate ?? 0),
+      upto: optionalFinite(row.upto, `slabs[${i}].upto`),
+      rate: finiteNumber(row.rate ?? 0, `slabs[${i}].rate`),
     };
   });
 }
@@ -147,7 +162,9 @@ function toTdsRegime(raw: unknown): TdsRegime {
   return {
     slabs: toTdsSlabs(row.slabs),
     rebateLimit:
-      row.rebateLimit === undefined ? undefined : Number(row.rebateLimit),
+      row.rebateLimit === undefined
+        ? undefined
+        : finiteNumber(row.rebateLimit, "rebateLimit"),
   };
 }
 
@@ -155,7 +172,7 @@ function toTds(raw: RawRuleFile): TdsRule {
   const regimes = (raw.regimes ?? {}) as { old?: unknown; new?: unknown };
   return {
     meta: toMeta(raw),
-    cessRate: Number(raw.cessRate ?? 0),
+    cessRate: finiteNumber(raw.cessRate ?? 0, "cessRate"),
     regimes: {
       old: toTdsRegime(regimes.old),
       new: toTdsRegime(regimes.new),
