@@ -1,19 +1,39 @@
 :root {
-  --fg: #1a1a1a;
-  --muted: #5c5c5c;
-  --bg: #f7f6f3;
-  --card: #ffffff;
-  --line: #d9d6cf;
-  --accent: #1f4d3a;
-  --danger: #b3261e;
+  /* Hrify product tokens */
+  --hrify-fg: #10221e;
+  --hrify-muted: #5a6e69;
+  --hrify-bg: #eef3f1;
+  --hrify-surface: #ffffff;
+  --hrify-line: #c9d6d1;
+  --hrify-accent: #0a5c4f;
+  --hrify-accent-soft: #dcebe6;
+  --hrify-danger: #b3261e;
+  --hrify-warn-border: #c4a35a;
+  --hrify-warn-bg: #fbf6ea;
+  --hrify-sidebar: #0f2924;
+  --hrify-sidebar-fg: #e7f1ee;
+  --hrify-sidebar-muted: #8eaaa3;
+  --hrify-sidebar-active: #163a33;
+
+  /* Back-compat aliases used across existing pages */
+  --fg: var(--hrify-fg);
+  --muted: var(--hrify-muted);
+  --bg: var(--hrify-bg);
+  --card: var(--hrify-surface);
+  --line: var(--hrify-line);
+  --accent: var(--hrify-accent);
+  --danger: var(--hrify-danger);
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-hrify-body), "Source Sans 3", "Segoe UI", sans-serif;
   color: var(--fg);
   background: var(--bg);
   line-height: 1.5;
+}
+h1, h2, .hrify-wordmark, .hrify-wordmark-sm {
+  font-family: var(--font-hrify-display), "Source Serif 4", Georgia, serif;
 }
 main.card {
   max-width: 28rem;
@@ -48,7 +68,192 @@ button {
 button:disabled { opacity: 0.6; cursor: wait; }
 .error { margin: 0 0 1rem; color: var(--danger); font-size: 0.9rem; }
 
-/* App shell + employee directory */
+/* Auth chrome */
+.hrify-auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+  background:
+    radial-gradient(ellipse 80% 50% at 10% 0%, var(--hrify-accent-soft), transparent 55%),
+    linear-gradient(165deg, #e8f0ed 0%, var(--hrify-bg) 45%, #e3ebe8 100%);
+}
+.hrify-auth-card { margin: 0; width: min(28rem, 100%); }
+.hrify-auth .hrify-wordmark {
+  margin: 0 0 0.35rem;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--hrify-accent);
+}
+.hrify-auth-company {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* App shell */
+.hrify-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 15.5rem 1fr;
+}
+.hrify-sidebar {
+  background: var(--hrify-sidebar);
+  color: var(--hrify-sidebar-fg);
+  padding: 1.25rem 0.85rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.hrify-brand { padding: 0 0.5rem; }
+.hrify-wordmark {
+  color: var(--hrify-sidebar-fg);
+  text-decoration: none;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.hrify-company {
+  margin: 0.35rem 0 0;
+  color: var(--hrify-sidebar-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.hrify-nav { display: flex; flex-direction: column; gap: 1rem; }
+.hrify-nav-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.hrify-nav-label {
+  margin: 0 0 0.35rem 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hrify-sidebar-muted);
+  font-family: var(--font-hrify-body), sans-serif;
+}
+.hrify-nav a {
+  display: block;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  color: var(--hrify-sidebar-fg);
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+.hrify-nav a:hover { background: rgba(255, 255, 255, 0.06); }
+.hrify-nav a.is-active {
+  background: var(--hrify-sidebar-active);
+  box-shadow: inset 2px 0 0 var(--hrify-accent);
+}
+.hrify-main { min-width: 0; display: flex; flex-direction: column; }
+.hrify-topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 1.25rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.hrify-menu-btn {
+  display: none;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+}
+.hrify-topbar-brand {
+  display: none;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1;
+}
+.hrify-wordmark-sm {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--hrify-accent);
+  line-height: 1.1;
+}
+.hrify-topbar-company {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.hrify-user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.hrify-user .who { color: var(--muted); font-size: 0.9rem; }
+.hrify-user button {
+  padding: 0.4rem 0.85rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.hrify-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 34, 30, 0.45);
+  border: 0;
+  padding: 0;
+  z-index: 20;
+}
+
+@media (max-width: 860px) {
+  .hrify-shell { grid-template-columns: 1fr; }
+  .hrify-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(17rem, 86vw);
+    z-index: 30;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+  }
+  .hrify-shell.is-nav-open .hrify-sidebar { transform: translateX(0); }
+  .hrify-shell.is-nav-open .hrify-backdrop { display: block; }
+  .hrify-menu-btn { display: inline-flex; }
+  .hrify-topbar-brand { display: flex; }
+}
+
+/* Dashboard */
+.hrify-page-header { margin-bottom: 1.5rem; }
+.hrify-page-header h1 { margin-bottom: 0.35rem; }
+.hrify-dash-section { margin-bottom: 2rem; }
+.hrify-dash-section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+.hrify-blocker-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.hrify-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+a.btn.secondary,
+.btn.secondary {
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
+
+/* Legacy appbar kept for any residual references */
 .appbar {
   display: flex;
   align-items: center;
@@ -60,17 +265,20 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .appbar nav { display: flex; gap: 1.25rem; flex: 1; font-weight: 600; }
 .appbar a { color: var(--accent); text-decoration: none; }
 .appbar .who { color: var(--muted); font-size: 0.9rem; }
-main.page { max-width: 64rem; margin: 2rem auto; padding: 0 1.5rem; }
+main.page { max-width: 64rem; margin: 2rem auto; padding: 0 1.5rem; width: 100%; }
 main.page h2 { margin: 2rem 0 0.5rem; font-size: 1.15rem; }
 main.page h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 a.btn {
+  display: inline-flex;
+  align-items: center;
   padding: 0.6rem 1.1rem;
   font-weight: 600;
   color: #fff;
   background: var(--accent);
   border-radius: 6px;
   text-decoration: none;
+  border: 1px solid transparent;
 }
 .empty {
   padding: 2.5rem;
@@ -113,9 +321,10 @@ textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.55rem 0.
   background: var(--card);
 }
 .banner.warn {
-  border-color: #c4a35a;
-  background: #fbf6ea;
+  border-color: var(--hrify-warn-border);
+  background: var(--hrify-warn-bg);
 }
+.hrify-blocker-list .banner { margin: 0; }
 .banner p { margin: 0 0 0.75rem; }
 .banner p:last-child { margin-bottom: 0; }
 .form.inline { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; max-width: none; }

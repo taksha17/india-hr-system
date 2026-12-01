@@ -1,7 +1,7 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { LogoutButton } from "@/app/logout-button";
+import { redirect } from "next/navigation";
+import { AppShell } from "@/components/shell/AppShell";
+import type { Role } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCompany } from "@/lib/company";
 
@@ -15,24 +15,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!user) redirect("/login");
 
   return (
-    <>
-      <header className="appbar">
-        <nav>
-          <Link href="/">{company.legalName}</Link>
-          <Link href="/me">My self-service</Link>
-          <Link href="/employees">Employees</Link>
-          <Link href="/recruitment">Recruitment</Link>
-          <Link href="/leave">Leave</Link>
-          <Link href="/attendance">Attendance</Link>
-          <Link href="/payroll">Payroll</Link>
-          <Link href="/filings">Filings</Link>
-        </nav>
-        <span className="who">
-          {user.name} ({user.role})
-        </span>
-        <LogoutButton />
-      </header>
-      <main className="page">{children}</main>
-    </>
+    <AppShell
+      companyLegalName={company.legalName}
+      user={{ name: user.name, role: user.role as Role }}
+    >
+      {children}
+    </AppShell>
   );
 }
