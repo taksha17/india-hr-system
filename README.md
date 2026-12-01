@@ -5,10 +5,13 @@ Self-hosted HR and statutory payroll for Indian SMEs (<50 employees). AGPL-3.0.
 See `docs/superpowers/specs/2026-11-30-india-hr-system-design.md` and
 `docs/superpowers/plans/2026-11-30-india-hr-system.md`.
 
+First adopter rollout: [`docs/acmy-rollout.md`](docs/acmy-rollout.md).
+
 ## Status
 
-Foundation only: company setup wizard, login/logout, roles (`owner`, `hr`, `manager`, `employee`),
-and Docker. One company per install. Financial year defaults to 1 April.
+End-to-end v1: company setup, roles (`owner`, `hr`, `manager`, `employee`), employees,
+recruitment, leave, attendance, statutory payroll engine (all-state rules + CA gate),
+exports, ESS, and Docker. One company per install. Financial year defaults to 1 April.
 
 ## Install (Docker Compose)
 
@@ -39,15 +42,18 @@ npm run db:migrate
 npm run dev
 ```
 
-- `npm test` — Vitest
+- `npm test` — Vitest (app lib + `@india-hr/payroll-engine`, including rule golden tests)
 - `npm run typecheck`
 - `npm run db:generate` — create a migration after editing `src/lib/db/schema.ts`
+
+CI runs `npm test` on every pull request (`.github/workflows/ci.yml`). Golden rule failures fail the build.
 
 ## Layout
 
 - `src/` — Next.js App Router app (UI, API, auth)
 - `drizzle/` — SQL migrations
-- `packages/` — workspace packages (the payroll engine lands here)
+- `packages/payroll-engine/` — pure payroll engine (unit + golden tests)
+- `rules/` — versioned statutory YAML (PF, ESI, PT, LWF, TDS)
 
 ## License
 
