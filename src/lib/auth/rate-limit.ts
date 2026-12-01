@@ -7,17 +7,26 @@ export type RateLimiter = {
   reset(key: string): void;
 };
 
-const PRUNE_AT = 5_000;
+const DEFAULT_MAX_KEYS = 5_000;
 
-export function createRateLimiter(opts: { windowMs: number; max: number }): RateLimiter {
+/**
+ * `maxKeys` is a hard cap on tracked keys. When full, expired buckets are dropped
+ * first; if the map is still full the oldest bucket (Map insertion order) is
+ * evicted, so memory stays bounded even under a flood of unique keys.
+ */
+export function createRateLimiter(opts: { windowMs: number; max: number; maxKeys?: number }): RateLimiter {
+  const maxKeys = opts.maxKeys ?? DEFAULT_MAX_KEYS;
   const hits = new Map<string, { count: number; resetAt: number }>();
   return {
     allow(key, now = Date.now()) {
       const entry = hits.get(key);
       if (!entry || entry.resetAt <= now) {
-        if (hits.size >= PRUNE_AT) {
+        if (!entry && hits.size >= maxKeys) {
           for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+          while (hits.size >= maxKeys) hits.delete(hits.keys().next().value as string);
         }
+        // Expired entry being replaced: re-insert so it moves to the newest position.
+        hits.delete(key);
         hits.set(key, { count: 1, resetAt: now + opts.windowMs });
         return true;
       }

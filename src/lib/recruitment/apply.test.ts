@@ -73,7 +73,7 @@ const inserted = () => dbState.calls.filter((c) => c.method === "values").map((c
 
 describe("submitApplication", () => {
   it("creates an application at stage 'applied' and stores the resume under uploads/resumes", async () => {
-    dbState.results = [[openOpening], [{ id: "app-1" }]];
+    dbState.results = [[openOpening], [openOpening], [{ id: "app-1" }]];
     const out = await submitApplication({
       ...base,
       resumeFile: { name: "resume.pdf", type: "application/pdf", bytes: PDF },
@@ -92,7 +92,7 @@ describe("submitApplication", () => {
   });
 
   it("accepts docx resumes", async () => {
-    dbState.results = [[openOpening], [{ id: "app-2" }]];
+    dbState.results = [[openOpening], [openOpening], [{ id: "app-2" }]];
     await submitApplication({
       ...base,
       resumeFile: { name: "cv.docx", type: "", bytes: DOCX },
@@ -107,6 +107,26 @@ describe("submitApplication", () => {
     ).rejects.toBeInstanceOf(OpeningClosedError);
     expect(inserted()).toHaveLength(0);
     expect(await files()).toHaveLength(0);
+  });
+
+  it("closes the race: opening closed after the early check but before insert commits", async () => {
+    // 1st read (early exit) sees it open; the locked re-read inside the transaction sees it closed.
+    dbState.results = [[openOpening], [{ ...openOpening, status: "closed" }]];
+    await expect(
+      submitApplication({ ...base, resumeFile: { name: "resume.pdf", type: "application/pdf", bytes: PDF } }),
+    ).rejects.toBeInstanceOf(OpeningClosedError);
+    expect(inserted()).toHaveLength(0);
+    expect(await files()).toHaveLength(0); // stored resume cleaned up
+  });
+
+  it("re-reads the opening status under a row lock before inserting", async () => {
+    dbState.results = [[openOpening], [openOpening], [{ id: "app-3" }]];
+    await submitApplication({ ...base, resumeFile: { name: "resume.pdf", type: "application/pdf", bytes: PDF } });
+    const methods = dbState.calls.map((c) => c.method);
+    const lock = methods.indexOf("for");
+    expect(dbState.calls[lock].args).toEqual(["share"]);
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(methods.indexOf("insert"));
   });
 
   it("fails for an unknown opening", async () => {
@@ -159,7 +179,7 @@ describe("submitApplication", () => {
   });
 
   it("removes the stored resume if the insert fails", async () => {
-    dbState.results = [[openOpening], new Error("db down")];
+    dbState.results = [[openOpening], [openOpening], new Error("db down")];
     await expect(
       submitApplication({ ...base, resumeFile: { name: "resume.pdf", type: "application/pdf", bytes: PDF } }),
     ).rejects.toThrow("db down");

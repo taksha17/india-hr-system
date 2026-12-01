@@ -46,19 +46,32 @@ export async function submitApplication(input: SubmitApplicationInput): Promise<
 
   const saved = await saveUpload("resumes", input.resumeFile, RESUME_UPLOAD_RULES);
   try {
-    const [row] = await getDb()
-      .insert(schema.applications)
-      .values({
-        openingId: opening.id,
-        ...parsed.data,
-        stage: "applied",
-        resumeFileName: input.resumeFile.name.slice(0, 255),
-        resumePath: saved.relPath,
-        resumeMimeType: saved.mimeType,
-        resumeSizeBytes: saved.sizeBytes,
-      })
-      .returning({ id: schema.applications.id });
-    return { applicationId: row.id };
+    // The check above is only an early exit. HR may close the opening while the
+    // resume is being validated/stored, so re-read the status under a row lock
+    // (FOR SHARE blocks a concurrent close until we commit) and insert in the
+    // same transaction: an application can never commit against a non-open opening.
+    return await getDb().transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ status: schema.jobOpenings.status })
+        .from(schema.jobOpenings)
+        .where(eq(schema.jobOpenings.id, opening.id))
+        .for("share");
+      if (!locked) throw new OpeningNotFoundError();
+      if (locked.status !== "open") throw new OpeningClosedError();
+      const [row] = await tx
+        .insert(schema.applications)
+        .values({
+          openingId: opening.id,
+          ...parsed.data,
+          stage: "applied",
+          resumeFileName: input.resumeFile.name.slice(0, 255),
+          resumePath: saved.relPath,
+          resumeMimeType: saved.mimeType,
+          resumeSizeBytes: saved.sizeBytes,
+        })
+        .returning({ id: schema.applications.id });
+      return { applicationId: row.id };
+    });
   } catch (err) {
     await deleteUpload(saved.relPath);
     throw err;
