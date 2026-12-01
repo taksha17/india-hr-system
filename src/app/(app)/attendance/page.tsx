@@ -9,7 +9,13 @@ import {
   listDaysForMonth,
   payableDays,
 } from "@/lib/attendance/service";
-import { FreezeControls, ImportCsvForm, MonthPicker, SetDayForm } from "./attendance-actions";
+import {
+  EmployeeFocusPicker,
+  FreezeControls,
+  ImportCsvForm,
+  MonthPicker,
+  SetDayForm,
+} from "./attendance-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +87,14 @@ export default async function AttendancePage({
 
       <div className="stack">
         <h2>Month</h2>
-        <MonthPicker yearMonth={yearMonth} />
+        <MonthPicker yearMonth={yearMonth} employeeId={focusEmployeeId} />
+        {manage && (
+          <EmployeeFocusPicker
+            yearMonth={yearMonth}
+            employeeId={focusEmployeeId}
+            employees={employeeOptions}
+          />
+        )}
         {manage && <FreezeControls yearMonth={yearMonth} frozen={frozen} />}
       </div>
 
@@ -96,6 +109,10 @@ export default async function AttendancePage({
             <ImportCsvForm frozen={frozen} />
           </div>
         </>
+      )}
+
+      {manage && !focusEmployeeId && (
+        <p className="muted">Select an employee above to see payable days for this month.</p>
       )}
 
       {payable && (

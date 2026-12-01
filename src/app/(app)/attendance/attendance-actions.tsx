@@ -187,14 +187,50 @@ export function FreezeControls({ yearMonth, frozen }: { yearMonth: string; froze
   );
 }
 
-export function MonthPicker({ yearMonth }: { yearMonth: string }) {
+export function MonthPicker({
+  yearMonth,
+  employeeId,
+}: {
+  yearMonth: string;
+  employeeId?: string;
+}) {
   return (
     <form className="form" method="get">
       <label>
         Month
         <input name="yearMonth" type="month" defaultValue={yearMonth} required />
       </label>
+      {employeeId ? <input type="hidden" name="employeeId" value={employeeId} /> : null}
       <button type="submit">Go</button>
+    </form>
+  );
+}
+
+/** HR focus control: navigates with employeeId (+ yearMonth) so payable days is reachable. */
+export function EmployeeFocusPicker({
+  yearMonth,
+  employeeId,
+  employees,
+}: {
+  yearMonth: string;
+  employeeId?: string;
+  employees: { id: string; label: string }[];
+}) {
+  return (
+    <form className="form" method="get">
+      <input type="hidden" name="yearMonth" value={yearMonth} />
+      <label>
+        Focus employee
+        <select name="employeeId" defaultValue={employeeId ?? ""}>
+          <option value="">All employees (month overview)</option>
+          {employees.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit">Show</button>
     </form>
   );
 }
