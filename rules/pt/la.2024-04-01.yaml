@@ -1,0 +1,8 @@
+jurisdiction: LA
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://example.local/pt/la#no-pt-skeleton"
+verifiedOn: null
+slabs:
+  - upto: null
+    amount: 0
+tests: []

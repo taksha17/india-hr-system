@@ -1,0 +1,10 @@
+jurisdiction: HR
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.haryanatax.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 15000
+    amount: 0
+  - upto: null
+    amount: 200
+tests: []

@@ -1,0 +1,27 @@
+jurisdiction: KA
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://ctax.kar.nic.in/"
+verifiedOn: null
+slabs:
+  - upto: 15000
+    amount: 0
+  - upto: 25000
+    amount: 200
+  - upto: null
+    amount: 300
+tests:
+  - name: ka_exempt
+    input:
+      ptWages: 15000
+    expect:
+      pt: 0
+  - name: ka_mid_slab
+    input:
+      ptWages: 20000
+    expect:
+      pt: 200
+  - name: ka_top_slab
+    input:
+      ptWages: 30000
+    expect:
+      pt: 300

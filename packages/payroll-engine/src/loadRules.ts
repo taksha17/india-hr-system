@@ -4,9 +4,14 @@ import { parse as parseYaml } from "yaml";
 import type {
   EsiRule,
   LoadedRules,
+  LwfRule,
   PfRule,
   PtRule,
+  PtSlab,
   RuleMeta,
+  TdsRegime,
+  TdsRule,
+  TdsSlab,
 } from "./types";
 
 type RawRuleFile = RuleMeta & Record<string, unknown>;
@@ -61,6 +66,14 @@ function pickLatest(files: RawRuleFile[], yearMonth: string): RawRuleFile | null
   return effective[0] ?? null;
 }
 
+function matchesJurisdiction(raw: RawRuleFile, code: string): boolean {
+  return (
+    raw.jurisdiction === code ||
+    raw.jurisdiction === code.toLowerCase() ||
+    raw.jurisdiction === code.toUpperCase()
+  );
+}
+
 function toMeta(raw: RawRuleFile): RuleMeta {
   return {
     jurisdiction: raw.jurisdiction,
@@ -92,9 +105,61 @@ function toEsi(raw: RawRuleFile): EsiRule {
 }
 
 function toPt(raw: RawRuleFile): PtRule {
+  const slabsRaw = Array.isArray(raw.slabs) ? raw.slabs : [];
+  const slabs: PtSlab[] = slabsRaw.map((s) => {
+    const row = s as { upto?: number | null; amount?: number };
+    return {
+      upto: row.upto === undefined || row.upto === null ? null : Number(row.upto),
+      amount: Number(row.amount ?? 0),
+    };
+  });
   return {
     meta: toMeta(raw),
-    raw,
+    slabs,
+  };
+}
+
+function toLwf(raw: RawRuleFile): LwfRule {
+  const months = Array.isArray(raw.months)
+    ? (raw.months as number[]).map(Number)
+    : [];
+  return {
+    meta: toMeta(raw),
+    employeeAmount: Number(raw.employeeAmount ?? 0),
+    employerAmount: Number(raw.employerAmount ?? 0),
+    months,
+  };
+}
+
+function toTdsSlabs(raw: unknown): TdsSlab[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s) => {
+    const row = s as { upto?: number | null; rate?: number };
+    return {
+      upto: row.upto === undefined || row.upto === null ? null : Number(row.upto),
+      rate: Number(row.rate ?? 0),
+    };
+  });
+}
+
+function toTdsRegime(raw: unknown): TdsRegime {
+  const row = (raw ?? {}) as { slabs?: unknown; rebateLimit?: number };
+  return {
+    slabs: toTdsSlabs(row.slabs),
+    rebateLimit:
+      row.rebateLimit === undefined ? undefined : Number(row.rebateLimit),
+  };
+}
+
+function toTds(raw: RawRuleFile): TdsRule {
+  const regimes = (raw.regimes ?? {}) as { old?: unknown; new?: unknown };
+  return {
+    meta: toMeta(raw),
+    cessRate: Number(raw.cessRate ?? 0),
+    regimes: {
+      old: toTdsRegime(regimes.old),
+      new: toTdsRegime(regimes.new),
+    },
   };
 }
 
@@ -128,6 +193,7 @@ function snapshotStatutory(kind: "pf" | "esi", rule: PfRule | EsiRule) {
 /**
  * Load statutory rules for a payroll month and work state.
  * Missing PT for the state is recorded as a blocker (draft still allowed).
+ * PT with verifiedOn null adds an unverified-rules blocker.
  * Missing PF or ESI throws — national rules are required.
  */
 export function loadRules(
@@ -149,11 +215,8 @@ export function loadRules(
   }
 
   const blockers: string[] = [];
-  const ptFiles = readRuleFiles(path.join(rulesDir, "pt")).filter(
-    (f) =>
-      f.jurisdiction === workState ||
-      f.jurisdiction === workState.toLowerCase() ||
-      f.jurisdiction === workState.toUpperCase(),
+  const ptFiles = readRuleFiles(path.join(rulesDir, "pt")).filter((f) =>
+    matchesJurisdiction(f, workState),
   );
   const ptRaw = pickLatest(ptFiles, yearMonth);
   let pt: PtRule | undefined;
@@ -161,7 +224,22 @@ export function loadRules(
     blockers.push(`no PT rules for ${workState} effective ${yearMonth}`);
   } else {
     pt = toPt(ptRaw);
+    if (pt.meta.verifiedOn === null) {
+      blockers.push(`unverified rules for ${workState}`);
+    }
   }
+
+  const lwfFiles = readRuleFiles(path.join(rulesDir, "lwf")).filter((f) =>
+    matchesJurisdiction(f, workState),
+  );
+  const lwfRaw = pickLatest(lwfFiles, yearMonth);
+  const lwf = lwfRaw ? toLwf(lwfRaw) : undefined;
+
+  const tdsRaw = pickLatest(
+    readRuleFiles(path.join(rulesDir, "tds")),
+    yearMonth,
+  );
+  const tds = tdsRaw ? toTds(tdsRaw) : undefined;
 
   const pf = toPf(pfRaw);
   const esi = toEsi(esiRaw);
@@ -170,6 +248,8 @@ export function loadRules(
     pf,
     esi,
     pt,
+    lwf,
+    tds,
     blockers,
     snapshots: {
       pf: snapshotStatutory("pf", pf),
@@ -180,6 +260,29 @@ export function loadRules(
               jurisdiction: pt.meta.jurisdiction,
               effectiveFrom: pt.meta.effectiveFrom,
               verifiedOn: pt.meta.verifiedOn,
+              slabs: pt.slabs,
+            },
+          }
+        : {}),
+      ...(lwf
+        ? {
+            lwf: {
+              jurisdiction: lwf.meta.jurisdiction,
+              effectiveFrom: lwf.meta.effectiveFrom,
+              verifiedOn: lwf.meta.verifiedOn,
+              employeeAmount: lwf.employeeAmount,
+              employerAmount: lwf.employerAmount,
+              months: lwf.months,
+            },
+          }
+        : {}),
+      ...(tds
+        ? {
+            tds: {
+              jurisdiction: tds.meta.jurisdiction,
+              effectiveFrom: tds.meta.effectiveFrom,
+              verifiedOn: tds.meta.verifiedOn,
+              cessRate: tds.cessRate,
             },
           }
         : {}),

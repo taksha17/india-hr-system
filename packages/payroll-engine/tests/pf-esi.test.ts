@@ -201,7 +201,7 @@ describe("computePayslip PF and ESI", () => {
     expect(result.lines.find((l) => l.code === "ESI_EE")?.amount).toBe(75);
     expect(result.netPay).toBe(8725);
     expect(result.tds).toBe(0);
-    expect(result.blockers).toContain("no PT rules for KA effective 2024-05");
+    expect(result.blockers).toContain("unverified rules for KA");
     expect(result.ruleSnapshots.pf).toBeTruthy();
     expect(result.ruleSnapshots.esi).toBeTruthy();
   });

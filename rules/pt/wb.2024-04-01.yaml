@@ -1,0 +1,16 @@
+jurisdiction: WB
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.wbcomtax.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 10000
+    amount: 0
+  - upto: 15000
+    amount: 110
+  - upto: 25000
+    amount: 130
+  - upto: 40000
+    amount: 150
+  - upto: null
+    amount: 200
+tests: []

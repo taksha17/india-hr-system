@@ -24,9 +24,12 @@ describe("loadRules", () => {
     expect(loaded.esi.meta.jurisdiction).toBe("in-national");
   });
 
-  it("records a blocker when PT rules are missing for the work state", () => {
+  it("loads PT for KA and flags unverified rules when verifiedOn is null", () => {
     const loaded = loadRules(rulesDir, "2024-05", "KA");
-    expect(loaded.blockers).toContain(
+    expect(loaded.pt).toBeTruthy();
+    expect(loaded.pt!.slabs.length).toBeGreaterThan(0);
+    expect(loaded.blockers).toContain("unverified rules for KA");
+    expect(loaded.blockers).not.toContain(
       "no PT rules for KA effective 2024-05",
     );
   });

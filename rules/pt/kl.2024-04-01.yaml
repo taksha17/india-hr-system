@@ -1,0 +1,24 @@
+jurisdiction: KL
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://keralataxes.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 1999
+    amount: 0
+  - upto: 2999
+    amount: 20
+  - upto: 4999
+    amount: 30
+  - upto: 7499
+    amount: 50
+  - upto: 9999
+    amount: 75
+  - upto: 12499
+    amount: 100
+  - upto: 16666
+    amount: 125
+  - upto: 20833
+    amount: 166
+  - upto: null
+    amount: 208
+tests: []

@@ -1,0 +1,20 @@
+jurisdiction: GJ
+effectiveFrom: "2024-04-01"
+sourceUrl: "https://www.commercialtax.gujarat.gov.in/"
+verifiedOn: null
+slabs:
+  - upto: 12000
+    amount: 0
+  - upto: null
+    amount: 200
+tests:
+  - name: gj_exempt
+    input:
+      ptWages: 12000
+    expect:
+      pt: 0
+  - name: gj_above
+    input:
+      ptWages: 15000
+    expect:
+      pt: 200

@@ -1,17 +1,31 @@
-export { computePayslip } from "./computePayslip";
+export { computeFullAndFinal, computePayslip } from "./computePayslip";
 export { loadRules } from "./loadRules";
 export { prorate } from "./prorate";
-export { computeEsi, computePf } from "./statutory";
+export {
+  completedYears,
+  computeAnnualTds,
+  computeEsi,
+  computeGratuity,
+  computeLwf,
+  computeMonthlyTds,
+  computePf,
+  computePt,
+  fyMonthsRemaining,
+} from "./statutory";
 export type {
   Component,
   EsiRule,
+  FullAndFinalInput,
   GoldenTest,
   LoadedRules,
+  LwfRule,
   PayslipInput,
   PayslipLine,
   PayslipResult,
   PfRule,
   PtRule,
+  PtSlab,
   RuleMeta,
   TaxDeclaration,
+  TdsRule,
 } from "./types";
