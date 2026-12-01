@@ -165,4 +165,51 @@ describe("employee API RBAC", () => {
     const bad = { params: Promise.resolve({ id: "nope" }) };
     expect((await getEmployee(new Request(url("/nope")), bad)).status).toBe(404);
   });
+
+  describe("document upload size limits (hr)", () => {
+    const upload = (body: BodyInit, headers: Record<string, string> = {}) =>
+      new Request(url(`/${ID}/documents`), { method: "POST", body, headers, duplex: "half" } as RequestInit);
+
+    beforeEach(() => {
+      state.user = { id: "u-2", role: "hr" };
+    });
+
+    it("413 for an oversized Content-Length before any parsing or service call", async () => {
+      const res = await postDoc(upload("x", { "content-length": String(50 * 1_048_576) }), ctx);
+      expect(res.status).toBe(413);
+      expect(svc.addDocument).not.toHaveBeenCalled();
+    });
+
+    it("413 for an oversized streamed body with no Content-Length", async () => {
+      const chunk = new Uint8Array(1_048_576);
+      let sent = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(ctrl) {
+          if (sent++ >= 20) return ctrl.close();
+          ctrl.enqueue(chunk);
+        },
+      });
+      const res = await postDoc(upload(body, { "content-type": "multipart/form-data; boundary=x" }), ctx);
+      expect(res.status).toBe(413);
+      expect(svc.addDocument).not.toHaveBeenCalled();
+    });
+
+    it("413 when Content-Length understates the real body", async () => {
+      const big = new Uint8Array(8 * 1_048_576);
+      const res = await postDoc(upload(big, { "content-length": "10", "content-type": "multipart/form-data; boundary=x" }), ctx);
+      expect(res.status).toBe(413);
+      expect(svc.addDocument).not.toHaveBeenCalled();
+    });
+
+    it("accepts a small multipart upload", async () => {
+      svc.addDocument.mockResolvedValue({ id: "d1" });
+      const fd = new FormData();
+      fd.set("kind", "other");
+      fd.set("file", new File([Buffer.from("%PDF-1.4 hi")], "a.pdf", { type: "application/pdf" }));
+      const r = new Request(url(`/${ID}/documents`), { method: "POST", body: fd });
+      const res = await postDoc(r, ctx);
+      expect(res.status).toBe(201);
+      expect(svc.addDocument).toHaveBeenCalledTimes(1);
+    });
+  });
 });

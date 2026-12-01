@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DOC_UPLOAD_RULES, readUpload, saveUpload, UploadError } from "./uploads";
+import { DOC_UPLOAD_RULES, readBodyLimited, readUpload, saveUpload, UploadError, UploadTooLargeError } from "./uploads";
 
 const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(64, 1)]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
@@ -76,5 +76,51 @@ describe("readUpload", () => {
     await expect(readUpload("../etc/passwd")).rejects.toBeInstanceOf(UploadError);
     await expect(readUpload("docs/../../etc/passwd")).rejects.toBeInstanceOf(UploadError);
     await expect(readUpload("/etc/passwd")).rejects.toBeInstanceOf(UploadError);
+  });
+});
+
+describe("readBodyLimited", () => {
+  const streamOf = (chunks: number, size: number, onPull?: () => void) => {
+    let i = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        onPull?.();
+        if (i++ >= chunks) return ctrl.close();
+        ctrl.enqueue(new Uint8Array(size));
+      },
+    });
+  };
+  const req = (body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}) =>
+    new Request("http://x/upload", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+
+  it("returns the body when within the cap", async () => {
+    const out = await readBodyLimited(req(streamOf(2, 10)), 100);
+    expect(out.length).toBe(20);
+  });
+
+  it("rejects early on an oversized Content-Length without reading the body", async () => {
+    let pulls = 0;
+    const r = req(streamOf(5, 10, () => pulls++), { "content-length": "1000" });
+    const err = await readBodyLimited(r, 100).catch((e) => e);
+    expect(err).toBeInstanceOf(UploadTooLargeError);
+    expect(err.status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(1);
+  });
+
+  it("rejects an oversized body with no Content-Length and stops reading at the cap", async () => {
+    let pulls = 0;
+    const r = req(streamOf(1000, 10, () => pulls++));
+    await expect(readBodyLimited(r, 100)).rejects.toBeInstanceOf(UploadTooLargeError);
+    expect(pulls).toBeLessThan(50); // cancelled shortly after the cap, not drained
+  });
+
+  it("rejects an oversized body when Content-Length lies low", async () => {
+    const r = req(streamOf(1000, 10), { "content-length": "5" });
+    await expect(readBodyLimited(r, 100)).rejects.toBeInstanceOf(UploadTooLargeError);
+  });
+
+  it("rejects a malformed Content-Length", async () => {
+    const r = req(streamOf(1, 1), { "content-length": "abc" });
+    await expect(readBodyLimited(r, 100)).rejects.toBeInstanceOf(UploadError);
   });
 });

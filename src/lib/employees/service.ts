@@ -1,6 +1,6 @@
 import { unlink } from "node:fs/promises";
 import path from "node:path";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, max } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
 import { can, type Role } from "@/lib/auth/rbac";
@@ -385,6 +385,16 @@ export async function setSalaryStructure(
     if (data.effectiveFrom < emp.joinDate) {
       throw new EmployeeValidationError("effectiveFrom cannot be before the join date");
     }
+    // A new structure is open-ended, so its window is [effectiveFrom, ∞) and
+    // every component must start inside it (which also implies >= joinDate).
+    const windowStart = data.effectiveFrom > emp.joinDate ? data.effectiveFrom : emp.joinDate;
+    for (const c of data.components) {
+      if (c.effectiveFrom && c.effectiveFrom < windowStart) {
+        throw new EmployeeValidationError(
+          `${c.code}: effectiveFrom ${c.effectiveFrom} is before the structure's effective window (starts ${windowStart})`,
+        );
+      }
+    }
 
     const [latest] = await tx
       .select({ id: schema.salaryStructures.id, effectiveFrom: schema.salaryStructures.effectiveFrom })
@@ -398,10 +408,34 @@ export async function setSalaryStructure(
           `effectiveFrom must be after the current structure's start (${latest.effectiveFrom})`,
         );
       }
+      const closeOn = dayBefore(data.effectiveFrom);
+      // Closing the previous structure must not leave its components outside its new window.
+      const [{ lastStart }] = await tx
+        .select({ lastStart: max(schema.salaryComponents.effectiveFrom) })
+        .from(schema.salaryComponents)
+        .where(eq(schema.salaryComponents.structureId, latest.id));
+      if (lastStart && lastStart > closeOn) {
+        throw new EmployeeValidationError(
+          `effectiveFrom must be after the start of the current structure's components (${lastStart})`,
+        );
+      }
       await tx
         .update(schema.salaryStructures)
-        .set({ effectiveTo: dayBefore(data.effectiveFrom) })
+        .set({ effectiveTo: closeOn })
         .where(and(eq(schema.salaryStructures.employeeId, employeeId), isNull(schema.salaryStructures.effectiveTo)));
+      await tx
+        .update(schema.salaryComponents)
+        .set({ effectiveTo: closeOn })
+        .where(
+          and(
+            eq(schema.salaryComponents.structureId, latest.id),
+            isNull(schema.salaryComponents.effectiveTo),
+          ),
+        );
+      await tx
+        .update(schema.salaryComponents)
+        .set({ effectiveTo: closeOn })
+        .where(and(eq(schema.salaryComponents.structureId, latest.id), gt(schema.salaryComponents.effectiveTo, closeOn)));
     }
 
     const [structure] = await tx

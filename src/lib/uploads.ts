@@ -6,11 +6,57 @@ import path from "node:path";
 export type UploadDir = "docs" | "resumes";
 
 export class UploadError extends Error {
-  readonly status = 400;
+  readonly status: number = 400;
   constructor(message: string) {
     super(message);
     this.name = "UploadError";
   }
+}
+
+/** Request/file exceeded the size cap (HTTP 413). */
+export class UploadTooLargeError extends UploadError {
+  override readonly status = 413;
+  constructor(maxBytes: number) {
+    super(`File is too large (max ${Math.floor(maxBytes / 1_048_576)} MB)`);
+    this.name = "UploadTooLargeError";
+  }
+}
+
+/** Multipart framing overhead allowed on top of the file cap. */
+export const MULTIPART_OVERHEAD_BYTES = 1_048_576;
+
+/**
+ * Reads a request body into memory with a hard cap, without trusting
+ * Content-Length. A declared length over the cap (or malformed) is rejected
+ * before reading anything; otherwise the stream is counted as it arrives and
+ * cancelled the moment it exceeds the cap, so a missing or dishonest
+ * Content-Length can never make us buffer more than `maxBytes`.
+ */
+export async function readBodyLimited(request: Request, maxBytes: number): Promise<Buffer> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared.trim())) throw new UploadError("Invalid Content-Length");
+    if (Number(declared) > maxBytes) {
+      await request.body?.cancel().catch(() => {});
+      throw new UploadTooLargeError(maxBytes);
+    }
+  }
+  if (!request.body) return Buffer.alloc(0);
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new UploadTooLargeError(maxBytes);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks, total);
 }
 
 type FileType = {
@@ -64,7 +110,7 @@ export async function saveUpload(
 ): Promise<SavedUpload> {
   if (file.bytes.length === 0) throw new UploadError("File is empty");
   if (file.bytes.length > rules.maxBytes) {
-    throw new UploadError(`File is too large (max ${Math.floor(rules.maxBytes / 1_048_576)} MB)`);
+    throw new UploadTooLargeError(rules.maxBytes);
   }
 
   const ext = path.extname(file.name).slice(1).toLowerCase();

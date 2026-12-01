@@ -14,9 +14,8 @@ export const notFound = () => Response.json({ error: "Not found" }, { status: 40
 export function errorResponse(err: unknown, what: string): Response {
   const auth = authErrorResponse(err);
   if (auth) return auth;
-  if (err instanceof EmployeeValidationError || err instanceof UploadError) {
-    return Response.json({ error: err.message }, { status: 400 });
-  }
+  if (err instanceof UploadError) return Response.json({ error: err.message }, { status: err.status });
+  if (err instanceof EmployeeValidationError) return Response.json({ error: err.message }, { status: 400 });
   if (err instanceof EmployeeAccessError || err instanceof VaultAccessError) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }

@@ -246,19 +246,66 @@ describe("setSalaryStructure", () => {
     await expect(setSalary(empId, input, hr)).rejects.toBeInstanceOf(EmployeeValidationError);
   });
 
+  it("rejects a component that starts before the structure's effective window", async () => {
+    dbState.results = [[{ joinDate: "2026-04-01" }]];
+    const early = { ...input, components: [{ ...input.components[0], effectiveFrom: "2026-04-30" }] };
+    await expect(setSalary(empId, early, hr)).rejects.toThrow(/before the structure's effective window/);
+    expect(inserted()).toHaveLength(0);
+  });
+
+  it("rejects a component that starts before the join date", async () => {
+    // structure starts after join, component dated before join
+    dbState.results = [[{ joinDate: "2026-05-15" }]];
+    const early = { effectiveFrom: "2026-05-15", components: [{ ...input.components[0], effectiveFrom: "2026-05-01" }] };
+    await expect(setSalary(empId, early, hr)).rejects.toBeInstanceOf(EmployeeValidationError);
+  });
+
+  it("rejects a component whose effectiveTo precedes its effectiveFrom", async () => {
+    const bad = { ...input, components: [{ ...input.components[0], effectiveFrom: "2026-06-01", effectiveTo: "2026-05-31" }] };
+    await expect(setSalary(empId, bad, hr)).rejects.toThrow(/effectiveTo cannot be before effectiveFrom/);
+  });
+
+  it("accepts components dated inside the window", async () => {
+    dbState.results = [
+      [{ joinDate: "2026-04-01" }],
+      [], // no previous structure
+      [{ id: "s1", employeeId: empId, effectiveFrom: "2026-05-01", effectiveTo: null }],
+      [],
+    ];
+    const ok = { ...input, components: [{ ...input.components[0], effectiveFrom: "2026-06-01", effectiveTo: "2026-12-31" }] };
+    await expect(setSalary(empId, ok, hr)).resolves.toMatchObject({ id: "s1" });
+  });
+
+  it("rejects a revision that would leave a previous component starting after the close date", async () => {
+    dbState.results = [
+      [{ joinDate: "2026-04-01" }],
+      [{ id: "s0", effectiveFrom: "2026-04-01" }],
+      [{ lastStart: "2026-05-10" }],
+    ];
+    await expect(setSalary(empId, input, hr)).rejects.toBeInstanceOf(EmployeeValidationError);
+    expect(dbState.calls.some((c) => c.method === "set")).toBe(false);
+  });
+
   it("closes the previous structure the day before and audits in the transaction", async () => {
     dbState.results = [
       [{ joinDate: "2026-04-01" }],
       [{ id: "s0", effectiveFrom: "2026-04-01" }],
-      [], // update previous
+      [{ lastStart: "2026-04-01" }], // max component start of previous structure
+      [], // close previous structure
+      [], // clamp open-ended components
+      [], // clamp components ending after the close date
       [{ id: "s1", employeeId: empId, effectiveFrom: "2026-05-01", effectiveTo: null }], // insert structure
       [], // insert components
     ];
     const out = await setSalary(empId, input, owner);
     expect(out.id).toBe("s1");
     expect(dbState.transactions).toBe(1);
-    const set = dbState.calls.find((c) => c.method === "set")!.args[0];
-    expect(set).toEqual({ effectiveTo: "2026-04-30" });
+    const sets = dbState.calls.filter((c) => c.method === "set").map((c) => c.args[0]);
+    expect(sets).toEqual([
+      { effectiveTo: "2026-04-30" }, // structure
+      { effectiveTo: "2026-04-30" }, // open-ended components
+      { effectiveTo: "2026-04-30" }, // components ending later
+    ]);
     const comps = inserted().find(Array.isArray) as Record<string, unknown>[];
     expect(comps).toHaveLength(2);
     expect(comps[0]).toMatchObject({ structureId: "s1", code: "BASIC", amount: "50000.00", effectiveFrom: "2026-05-01", effectiveTo: null });

@@ -1,6 +1,7 @@
 import type { Role } from "@/lib/auth/rbac";
 import { requireAction } from "@/lib/auth/guard";
 import { errorResponse, isUuid, notFound, type IdContext } from "@/lib/employees/http";
+import { DOC_UPLOAD_RULES, MULTIPART_OVERHEAD_BYTES, readBodyLimited } from "@/lib/uploads";
 import {
   addDocument,
   EmployeeValidationError,
@@ -10,8 +11,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-// File cap is 5 MB; allow a little multipart overhead before rejecting up front.
-const MAX_REQUEST_BYTES = 6 * 1_048_576;
+// File cap plus multipart framing overhead; enforced while reading, not just from headers.
+const MAX_REQUEST_BYTES = DOC_UPLOAD_RULES.maxBytes + MULTIPART_OVERHEAD_BYTES;
 
 /** Owner/HR only. No `id` param: list metadata. `?id=<documentId>`: audited download. */
 export async function GET(request: Request, { params }: IdContext): Promise<Response> {
@@ -47,13 +48,15 @@ export async function POST(request: Request, { params }: IdContext): Promise<Res
     const { id } = await params;
     if (!isUuid(id)) return notFound();
 
-    const length = Number(request.headers.get("content-length") ?? 0);
-    if (length > MAX_REQUEST_BYTES) {
-      return Response.json({ error: "File is too large (max 5 MB)" }, { status: 413 });
-    }
-    const form = await request.formData().catch(() => {
-      throw new EmployeeValidationError("Expected multipart/form-data");
-    });
+    // Cap the body before parsing: Content-Length is only a hint, so the stream itself is counted.
+    const body = await readBodyLimited(request, MAX_REQUEST_BYTES);
+    const form = await new Response(new Uint8Array(body), {
+      headers: { "content-type": request.headers.get("content-type") ?? "" },
+    })
+      .formData()
+      .catch(() => {
+        throw new EmployeeValidationError("Expected multipart/form-data");
+      });
     const file = form.get("file");
     const kind = form.get("kind");
     if (!(file instanceof File)) throw new EmployeeValidationError("file is required");
