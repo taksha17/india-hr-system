@@ -4,7 +4,18 @@ import { useState, type FormEvent } from "react";
 
 const INVITABLE_ROLES = ["hr", "manager", "employee"] as const;
 
-export function InviteUserForm() {
+export type LinkableEmployeeOption = {
+  id: string;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+};
+
+export function InviteUserForm({
+  linkableEmployees,
+}: {
+  linkableEmployees: LinkableEmployeeOption[];
+}) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [acceptPath, setAcceptPath] = useState<string | null>(null);
@@ -18,10 +29,12 @@ export function InviteUserForm() {
     setBusy(true);
     const form = e.currentTarget;
     const f = new FormData(form);
+    const employeeRaw = String(f.get("employeeId") ?? "").trim();
     const body = {
       email: String(f.get("email") ?? "").trim(),
       name: String(f.get("name") ?? "").trim(),
       role: String(f.get("role") ?? ""),
+      employeeId: employeeRaw || null,
     };
     try {
       const res = await fetch("/api/settings/invites", {
@@ -49,7 +62,7 @@ export function InviteUserForm() {
       <h2>Invite user</h2>
       <p className="muted">
         Email a one-time link so they can set a password. Links expire in 7 days and cannot
-        invite an owner.
+        invite an owner. Optionally link an active employee so ESS resolves after accept.
       </p>
       {error && (
         <p className="error" role="alert">
@@ -81,6 +94,17 @@ export function InviteUserForm() {
           {INVITABLE_ROLES.map((role) => (
             <option key={role} value={role}>
               {role}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Link employee (optional)
+        <select name="employeeId" defaultValue="">
+          <option value="">None</option>
+          {linkableEmployees.map((emp) => (
+            <option key={emp.id} value={emp.id}>
+              {emp.employeeCode} — {emp.firstName} {emp.lastName}
             </option>
           ))}
         </select>

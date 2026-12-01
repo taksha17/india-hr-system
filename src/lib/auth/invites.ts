@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
 import { getDb, schema } from "@/lib/db/client";
@@ -26,6 +26,7 @@ const createInputSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
   name: z.string().trim().min(1).max(200),
   role: z.enum(ROLES),
+  employeeId: z.string().uuid().optional().nullable(),
 });
 
 const passwordSchema = z.string().min(12, "Password must be at least 12 characters").max(256);
@@ -40,16 +41,20 @@ function parseCreateInput(input: unknown) {
   if (!parsed.success) {
     throw new InviteError(parsed.error.issues[0]?.message ?? "Invalid invite", 400);
   }
-  return parsed.data;
+  return {
+    ...parsed.data,
+    employeeId: parsed.data.employeeId ?? null,
+  };
 }
 
 /**
  * Creates a one-time invite. Raw token is returned only via `acceptPath` / email;
  * the DB stores `tokenHash`. Role `owner` cannot be invited (bootstrap via setup).
+ * Optional `employeeId` links the new user to that employee on accept (ESS).
  */
 export async function createInvite(
   actor: InviteActor,
-  input: { email: string; name: string; role: Role },
+  input: { email: string; name: string; role: Role; employeeId?: string | null },
 ): Promise<{ id: string; acceptPath: string }> {
   if (!can(actor.role, "users:manage")) {
     throw new InviteError("Forbidden", 403);
@@ -73,6 +78,27 @@ export async function createInvite(
     throw new InviteError("A user with that email already exists", 409);
   }
 
+  if (data.employeeId) {
+    const [employee] = await db
+      .select({
+        id: schema.employees.id,
+        userId: schema.employees.userId,
+        exitDate: schema.employees.exitDate,
+      })
+      .from(schema.employees)
+      .where(eq(schema.employees.id, data.employeeId))
+      .limit(1);
+    if (!employee) {
+      throw new InviteError("Employee not found", 404);
+    }
+    if (employee.exitDate) {
+      throw new InviteError("Cannot link an exited employee", 400);
+    }
+    if (employee.userId) {
+      throw new InviteError("Employee is already linked to a user", 409);
+    }
+  }
+
   const rawToken = randomBytes(32).toString("base64url");
   const tokenHash = hashInviteToken(rawToken);
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
@@ -85,6 +111,7 @@ export async function createInvite(
       role: data.role,
       tokenHash,
       expiresAt,
+      employeeId: data.employeeId,
       createdBy: actor.id,
     })
     .returning({ id: schema.userInvites.id });
@@ -112,7 +139,13 @@ export async function createInvite(
     action: "user_invite.create",
     entityType: "user_invite",
     entityId: row.id,
-    after: { email: data.email, name: data.name, role: data.role, expiresAt: expiresAt.toISOString() },
+    after: {
+      email: data.email,
+      name: data.name,
+      role: data.role,
+      employeeId: data.employeeId,
+      expiresAt: expiresAt.toISOString(),
+    },
   });
 
   return { id: row.id, acceptPath };
@@ -154,6 +187,7 @@ export async function getInviteByToken(rawToken: string): Promise<{
 
 /**
  * Accepts an invite: creates the user, marks the invite accepted (single-use),
+ * optionally links `employees.userId` when the invite carries `employeeId`,
  * and rejects reused / expired / unknown tokens closed (410 / 404).
  */
 export async function acceptInvite(
@@ -208,6 +242,22 @@ export async function acceptInvite(
       })
       .returning({ id: schema.users.id });
 
+    if (invite.employeeId) {
+      const [linked] = await tx
+        .update(schema.employees)
+        .set({ userId: user.id, updatedAt: new Date() })
+        .where(
+          and(
+            eq(schema.employees.id, invite.employeeId),
+            isNull(schema.employees.userId),
+          ),
+        )
+        .returning({ id: schema.employees.id });
+      if (!linked) {
+        throw new InviteError("Employee is already linked to a user", 409);
+      }
+    }
+
     await tx
       .update(schema.userInvites)
       .set({ acceptedAt })
@@ -219,7 +269,12 @@ export async function acceptInvite(
         action: "user_invite.accept",
         entityType: "user_invite",
         entityId: invite.id,
-        after: { userId: user.id, email: invite.email, role: invite.role },
+        after: {
+          userId: user.id,
+          email: invite.email,
+          role: invite.role,
+          employeeId: invite.employeeId ?? null,
+        },
       },
       tx,
     );

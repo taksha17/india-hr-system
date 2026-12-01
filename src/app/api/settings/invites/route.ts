@@ -10,6 +10,7 @@ const bodySchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
   name: z.string().trim().min(1).max(200),
   role: z.enum(INVITABLE_ROLES),
+  employeeId: z.string().uuid().optional().nullable(),
 });
 
 function inviteErrorResponse(err: unknown, what: string): Response {

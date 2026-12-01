@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -37,10 +37,18 @@ export default async function HomeDashboard() {
       .limit(1);
     attendanceFrozen = Boolean(month?.frozenAt);
 
+    // Monthly only — F&F/adjustment can share the month and must not drive the glance.
+    // Prefer draft over locked when both exist (`draft` sorts before `locked`).
     const [run] = await db
       .select()
       .from(schema.payrollRuns)
-      .where(eq(schema.payrollRuns.yearMonth, yearMonth))
+      .where(
+        and(
+          eq(schema.payrollRuns.yearMonth, yearMonth),
+          eq(schema.payrollRuns.kind, "monthly"),
+        ),
+      )
+      .orderBy(asc(schema.payrollRuns.status))
       .limit(1);
     payrollStatus = run?.status ?? null;
   }

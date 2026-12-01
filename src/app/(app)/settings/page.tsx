@@ -1,7 +1,9 @@
+import { and, asc, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/rbac";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCompanySettings } from "@/lib/company/settings";
+import { getDb, schema } from "@/lib/db/client";
 import { CompanySettingsForm } from "./company-settings-form";
 import { InviteUserForm } from "./invite-form";
 
@@ -17,6 +19,19 @@ export default async function SettingsPage() {
 
   const settings = canManageCompany ? await getCompanySettings() : null;
 
+  const linkableEmployees = canManageUsers
+    ? await getDb()
+        .select({
+          id: schema.employees.id,
+          employeeCode: schema.employees.employeeCode,
+          firstName: schema.employees.firstName,
+          lastName: schema.employees.lastName,
+        })
+        .from(schema.employees)
+        .where(and(isNull(schema.employees.userId), isNull(schema.employees.exitDate)))
+        .orderBy(asc(schema.employees.employeeCode))
+    : [];
+
   return (
     <div>
       <header className="hrify-page-header">
@@ -27,7 +42,7 @@ export default async function SettingsPage() {
       </header>
 
       <div className="stack">
-        {canManageUsers ? <InviteUserForm /> : null}
+        {canManageUsers ? <InviteUserForm linkableEmployees={linkableEmployees} /> : null}
 
         {canManageCompany && settings ? (
           <CompanySettingsForm initial={settings} />

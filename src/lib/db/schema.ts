@@ -101,11 +101,19 @@ export const userInvites = pgTable(
     tokenHash: text("token_hash").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
     acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    /**
+     * Optional employee master to link on accept (`employees.user_id`).
+     * Closes hire → invite → ESS for role employee (and manager/hr when linked).
+     */
+    employeeId: uuid("employee_id").references((): AnyPgColumn => employees.id, {
+      onDelete: "set null",
+    }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (t) => [
     index("user_invites_email_idx").on(t.email),
+    index("user_invites_employee_idx").on(t.employeeId),
     check("user_invites_role_not_owner", sql`${t.role} <> 'owner'`),
   ],
 );
