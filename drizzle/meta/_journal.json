@@ -15,6 +15,13 @@
       "when": 1796098784815,
       "tag": "0001_audit_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796099091856,
+      "tag": "0002_employees_documents_salary",
+      "breakpoints": true
     }
   ]
 }

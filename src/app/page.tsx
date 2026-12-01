@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCompany } from "@/lib/company";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -16,6 +17,9 @@ export default async function Home() {
       <h1>{company.legalName}</h1>
       <p className="lede">
         Signed in as {user.name} ({user.role})
+      </p>
+      <p>
+        <Link href="/employees">Employees</Link>
       </p>
       <LogoutButton />
     </main>

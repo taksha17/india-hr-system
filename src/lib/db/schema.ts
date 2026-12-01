@@ -2,14 +2,19 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   integer,
   index,
   jsonb,
+  numeric,
   pgEnum,
+  pgSequence,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("user_role", ["owner", "hr", "manager", "employee"]);
@@ -99,13 +104,62 @@ export const auditEvents = pgTable(
   ],
 );
 
+export const employmentTypeEnum = pgEnum("employment_type", [
+  "full_time",
+  "part_time",
+  "contract",
+  "intern",
+]);
+export const salaryComponentKindEnum = pgEnum("salary_component_kind", ["earning", "deduction"]);
+
+export const employeeCodeSeq = pgSequence("employee_code_seq");
+
+/**
+ * Employee master record. Holds only non-sensitive fields: Aadhaar/PAN/UAN/bank
+ * live in `employee_vaults`, pay lives in `salary_*`. Exit is recorded as
+ * `exit_date` (no hard deletes). Dates are calendar dates (no timezone).
+ */
+export const employees = pgTable(
+  "employees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeCode: text("employee_code")
+      .notNull()
+      .unique()
+      .default(sql`'EMP-' || lpad(nextval('employee_code_seq')::text, 4, '0')`),
+    /** Login account, if this employee has one. Used to resolve a manager's team. */
+    userId: uuid("user_id").unique().references(() => users.id, { onDelete: "set null" }),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    workEmail: text("work_email"),
+    designation: text("designation"),
+    department: text("department"),
+    employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+    joinDate: date("join_date", { mode: "string" }).notNull(),
+    exitDate: date("exit_date", { mode: "string" }),
+    /** ISO 3166-2:IN subdivision code (e.g. KA, MH, DL); drives Professional Tax / LWF. */
+    workState: text("work_state").notNull(),
+    managerId: uuid("manager_id").references((): AnyPgColumn => employees.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("employees_manager_idx").on(t.managerId),
+    check("employees_exit_after_join", sql`${t.exitDate} is null or ${t.exitDate} >= ${t.joinDate}`),
+    check("employees_not_own_manager", sql`${t.managerId} is null or ${t.managerId} <> ${t.id}`),
+  ],
+);
+
 /**
  * Sensitive per-employee fields, each AES-256-GCM encrypted (see lib/vault.ts).
- * `employee_id` is the employee's primary key; the FK to `employees` is added
- * when that table is introduced.
+ * `employee_id` is the employee's primary key.
  */
 export const employeeVaults = pgTable("employee_vaults", {
-  employeeId: uuid("employee_id").primaryKey(),
+  employeeId: uuid("employee_id")
+    .primaryKey()
+    .references(() => employees.id, { onDelete: "cascade" }),
   aadhaarEnc: text("aadhaar_enc"),
   panEnc: text("pan_enc"),
   uanEnc: text("uan_enc"),
@@ -115,8 +169,81 @@ export const employeeVaults = pgTable("employee_vaults", {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 });
 
+/** File metadata only; bytes live under uploads/docs/ (see lib/uploads.ts). */
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    fileName: text("file_name").notNull(),
+    /** Path relative to the uploads root, e.g. docs/<uuid>.pdf. */
+    storedPath: text("stored_path").notNull().unique(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("documents_employee_idx").on(t.employeeId)],
+);
+
+/**
+ * One row per revision of an employee's pay structure. Only one open-ended
+ * (effective_to is null) structure per employee; a new structure closes the
+ * previous one the day before it starts.
+ */
+export const salaryStructures = pgTable(
+  "salary_structures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "string" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("salary_structures_employee_from_uq").on(t.employeeId, t.effectiveFrom),
+    uniqueIndex("salary_structures_one_open_uq").on(t.employeeId).where(sql`${t.effectiveTo} is null`),
+    check(
+      "salary_structures_range",
+      sql`${t.effectiveTo} is null or ${t.effectiveTo} >= ${t.effectiveFrom}`,
+    ),
+  ],
+);
+
+/** Monthly amount in INR, numeric(12,2) (returned as a decimal string, never a float). */
+export const salaryComponents = pgTable(
+  "salary_components",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    structureId: uuid("structure_id")
+      .notNull()
+      .references(() => salaryStructures.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    kind: salaryComponentKindEnum("kind").notNull(),
+    taxable: boolean("taxable").notNull().default(true),
+    partOfCtc: boolean("part_of_ctc").notNull().default(true),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "string" }),
+  },
+  (t) => [
+    uniqueIndex("salary_components_structure_code_uq").on(t.structureId, t.code),
+    check("salary_components_amount_nonneg", sql`${t.amount} >= 0`),
+  ],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type EmployeeVault = typeof employeeVaults.$inferSelect;
+export type Employee = typeof employees.$inferSelect;
+export type Document = typeof documents.$inferSelect;
+export type SalaryStructure = typeof salaryStructures.$inferSelect;
+export type SalaryComponent = typeof salaryComponents.$inferSelect;
