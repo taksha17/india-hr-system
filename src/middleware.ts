@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // The cookie is verified against the database by requireUser()/getCurrentUser() on the server.
 const SESSION_COOKIE = "hr_session";
 
-const PUBLIC_PATHS = ["/setup", "/login", "/api/setup", "/api/auth/login"];
+// /careers and /api/careers are the public job board + application endpoint (no employee data).
+const PUBLIC_PATHS = ["/setup", "/login", "/api/setup", "/api/auth/login", "/careers", "/api/careers"];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

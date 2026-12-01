@@ -238,6 +238,56 @@ export const salaryComponents = pgTable(
   ],
 );
 
+export const openingStatusEnum = pgEnum("opening_status", ["open", "closed"]);
+export const applicationStageEnum = pgEnum("application_stage", [
+  "applied",
+  "screening",
+  "interview",
+  "offer",
+  "hired",
+  "rejected",
+]);
+
+/** Public-facing job posting. Holds nothing about employees. */
+export const jobOpenings = pgTable(
+  "job_openings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    location: text("location").notNull(),
+    salaryRange: text("salary_range"),
+    status: openingStatusEnum("status").notNull().default("open"),
+    description: text("description").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("job_openings_status_idx").on(t.status)],
+);
+
+/** Candidate application; resume bytes live under uploads/resumes/ (see lib/uploads.ts). */
+export const applications = pgTable(
+  "applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    openingId: uuid("opening_id")
+      .notNull()
+      .references(() => jobOpenings.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    stage: applicationStageEnum("stage").notNull().default("applied"),
+    resumeFileName: text("resume_file_name").notNull(),
+    /** Path relative to the uploads root, e.g. resumes/<uuid>.pdf. */
+    resumePath: text("resume_path").notNull().unique(),
+    resumeMimeType: text("resume_mime_type").notNull(),
+    resumeSizeBytes: integer("resume_size_bytes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("applications_opening_idx").on(t.openingId)],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
@@ -247,3 +297,5 @@ export type Employee = typeof employees.$inferSelect;
 export type Document = typeof documents.$inferSelect;
 export type SalaryStructure = typeof salaryStructures.$inferSelect;
 export type SalaryComponent = typeof salaryComponents.$inferSelect;
+export type JobOpening = typeof jobOpenings.$inferSelect;
+export type Application = typeof applications.$inferSelect;

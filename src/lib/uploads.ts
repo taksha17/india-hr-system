@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /** Subdirectories under the uploads root. Add new ones here, never from user input. */
@@ -142,4 +142,12 @@ export async function readUpload(relPath: string): Promise<Buffer> {
     throw new UploadError("Invalid upload path");
   }
   return readFile(abs);
+}
+
+/** Best-effort removal of a stored upload (e.g. to avoid orphans when a DB write fails). */
+export async function deleteUpload(relPath: string): Promise<void> {
+  const root = uploadsRoot();
+  const abs = path.resolve(root, relPath);
+  if (path.isAbsolute(relPath) || relPath.split(/[\\/]/).includes("..") || !abs.startsWith(root + path.sep)) return;
+  await unlink(abs).catch(() => {});
 }
