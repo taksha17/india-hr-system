@@ -444,6 +444,51 @@ export type Application = typeof applications.$inferSelect;
 export type Interview = typeof interviews.$inferSelect;
 export type Offer = typeof offers.$inferSelect;
 export type OnboardingTask = typeof onboardingTasks.$inferSelect;
+export const attendanceDayStatusEnum = pgEnum("attendance_day_status", [
+  "present",
+  "absent",
+  "half_day",
+  "leave",
+  "holiday",
+  "weekly_off",
+  "on_duty",
+]);
+
+/** One attendance mark per employee per calendar day. */
+export const attendanceDays = pgTable(
+  "attendance_days",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    status: attendanceDayStatusEnum("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("attendance_days_employee_date_uq").on(t.employeeId, t.date),
+    index("attendance_days_employee_idx").on(t.employeeId),
+    index("attendance_days_date_idx").on(t.date),
+  ],
+);
+
+/**
+ * Month-level freeze for payroll. When `frozenAt` is set, attendance days in
+ * that YYYY-MM cannot be created/updated (CSV or manual) until unfrozen.
+ */
+export const attendanceMonths = pgTable("attendance_months", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Calendar month as YYYY-MM. */
+  yearMonth: text("year_month").notNull().unique(),
+  frozenAt: timestamp("frozen_at", { withTimezone: true, mode: "date" }),
+  frozenBy: uuid("frozen_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+});
+
 export type LeavePolicy = typeof leavePolicies.$inferSelect;
 export type LeaveBalance = typeof leaveBalances.$inferSelect;
 export type LeaveRequest = typeof leaveRequests.$inferSelect;
+export type AttendanceDay = typeof attendanceDays.$inferSelect;
+export type AttendanceMonth = typeof attendanceMonths.$inferSelect;

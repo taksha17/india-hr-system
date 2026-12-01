@@ -43,6 +43,13 @@
       "when": 1796100589119,
       "tag": "0005_leave_policies_balances_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796100874256,
+      "tag": "0006_attendance_days_months",
+      "breakpoints": true
     }
   ]
 }
